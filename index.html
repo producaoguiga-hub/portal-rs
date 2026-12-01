@@ -1324,6 +1324,7 @@
   <button class="nav-item gestor-only" id="navItemMeuPdi" onclick="goPage('meupdi',this)"><i class="ti ti-target-arrow"></i><span>Meu PDI</span></button>
   <button class="nav-item gestor-only" onclick="goPage('minhamonitoria',this)"><i class="ti ti-clipboard-check"></i><span>Minha Monitoria</span></button>
   <button class="nav-item gestor-only" onclick="goPage('trajetoria',this)"><i class="ti ti-map-pin-heart"></i><span>Minha Trajetória</span></button>
+  <button class="nav-item gestor-only" id="navItemEad" onclick="eadCursoAberto=null;eadPreview=false;goPage('ead',this);renderEadGestor()"><i class="ti ti-device-laptop"></i><span>Cursos EAD</span></button>
   <button class="nav-item admin-only" onclick="goPage('trilhaadm',this)"><i class="ti ti-route"></i><span>Trilha &amp; Auxílios</span></button>
   <button class="nav-item" id="navItemAv360" onclick="goPage('av360',this)"><i class="ti ti-users-group"></i><span>Avaliação 360º</span></button>
   <div class="sidebar-foot">
@@ -1725,6 +1726,12 @@
     <div id="trajTimeline" class="mp-anim" style="animation-delay:.1s"></div>
   </div>
 
+  <!-- CURSOS EAD (gestor; o RH usa pra pré-visualizar) -->
+  <div class="page" id="page-ead">
+    <div class="page-title">Cursos EAD</div>
+    <div id="eadGestor"><div class="loading">Carregando...</div></div>
+  </div>
+
   <!-- TRILHA & AUXÍLIOS (admin) -->
   <div class="page" id="page-trilhaadm">
     <div class="page-title">Trilha &amp; Auxílios</div>
@@ -1732,6 +1739,7 @@
       <button class="tl-tab active" onclick="switchTrilhaTab('progresso',this)"><i class="ti ti-route"></i> Trilha dos gestores</button>
       <button class="tl-tab" onclick="switchTrilhaTab('auxilios',this)"><i class="ti ti-home-dollar"></i> Auxílios e incentivos</button>
       <button class="tl-tab" onclick="switchTrilhaTab('matriz',this)"><i class="ti ti-list-check"></i> Matriz de treinamento</button>
+      <button class="tl-tab" onclick="switchTrilhaTab('ead',this)"><i class="ti ti-device-laptop"></i> Cursos EAD</button>
     </div>
     <div class="ta-sub active" id="ta-progresso">
       <div class="toolbar">
@@ -1764,6 +1772,7 @@
       </div>
       <div id="taMatriz"></div>
     </div>
+    <div class="ta-sub" id="ta-ead"><div id="taEad"><div class="loading">Carregando...</div></div></div>
   </div>
 
   <!-- AVALIAÇÃO 360º (admin e gestor — o que cada um vê é decidido pelo banco) -->
@@ -2629,8 +2638,9 @@ async function init() {
 
   // Trilha de conhecimento + auxílios (Minha Trajetória / Trilha & Auxílios)
   await carregarTrilhaAuxilios();
-  if (profile && profile.role === 'gestor') renderTrilhaGestor();
-  else { renderTrilhaAdm(); renderAuxiliosAdm(); renderMatrizAdm(); }
+  if (typeof carregarEad === 'function') await carregarEad();   // Cursos EAD (ead.js)
+  if (profile && profile.role === 'gestor') { renderTrilhaGestor(); if (typeof renderEadGestor === 'function') renderEadGestor(); }
+  else { renderTrilhaAdm(); renderAuxiliosAdm(); renderMatrizAdm(); if (typeof renderEadAdm === 'function') renderEadAdm(); }
 }
 
 // ============================================================
@@ -7243,7 +7253,7 @@ function trilhaProximoHtml(pessoaId) {
       <div class="tr-prox-nome">${escHtml(e.nome)}</div>
       <div class="tr-prox-meta">${[e.categoria, e.carga_horaria ? e.carga_horaria + 'h' : null, e.modalidade, e.instrutor].filter(Boolean).map(escHtml).join(' · ')} · vale <b>${e.pontos} pontos</b></div>
     </div>
-    <button class="btn btn-primary" onclick="abrirConcluirEtapa('${e.id}')"><i class="ti ti-check"></i> Já fiz — marcar como concluída</button>
+    <button class="btn btn-primary" onclick="abrirConcluirEtapa('${e.id}')">${typeof eadRotuloProximo === 'function' ? eadRotuloProximo(e) : '<i class="ti ti-check"></i> Já fiz — marcar como concluída'}</button>
   </div>`;
 }
 
@@ -7263,6 +7273,7 @@ async function renderTrilhaGestor() {
 }
 
 function abrirConcluirEtapa(etapaId) {
+  if (typeof eadInterceptaEtapa === 'function' && eadInterceptaEtapa(etapaId)) return;
   const e = trilhaEtapas.find(x => x.id === etapaId); if (!e) return;
   const p = trilhaProg.find(x => x.pessoa_id === profile.pessoa_id && x.etapa_id === etapaId);
   ecEtapaId = etapaId; ecProgId = p ? p.id : null;
@@ -7823,5 +7834,6 @@ olhinhoSenhas();
 
 tratarLinkDeEmail().then(pedeSenha => { if (!pedeSenha) bootstrap(); });
 </script>
+<script src="ead.js"></script>
 </body>
 </html>
