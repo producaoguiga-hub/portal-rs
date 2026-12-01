@@ -271,6 +271,8 @@ function qseLinhasAdm() {
       tipo: qseTipo(rh, cand),
       geracao: qseGeracao(rh.nascimento) || cand.geracao || '',
       foto: qseFotoDe(pid),
+      temLogin: !!gp,
+      email: pe.email || '',
       preencheu: !!(dados.formacao && dados.formacao.length || dados.idiomas && dados.idiomas.length || dados.complementar && dados.complementar.length) && !!dados.atualizado_em,
     };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -295,6 +297,8 @@ function qseRenderAdm() {
   const tipos = [...new Set(todas.map(l => l.tipo).filter(Boolean))].sort();
   const geracoes = ['Baby Boomer', 'X', 'Y', 'Z'].filter(g => todas.some(l => l.geracao === g));
   const preencheram = todas.filter(l => l.preencheu).length;
+  const semLogin = todas.filter(l => !l.temLogin);
+  const semLoginComEmail = semLogin.filter(l => l.email).length;
   window._qseLinhas = linhas;
 
   el.innerHTML = `
@@ -303,11 +307,13 @@ function qseRenderAdm() {
       <select aria-label="Tipo de gestor" onchange="qseAdmFiltro.tipo=this.value;qseRenderAdm()"><option value="">Técnico e Administrativo</option>${tipos.map(t => `<option${t === f.tipo ? ' selected' : ''}>${escHtml(t)}</option>`).join('')}</select>
       <select aria-label="Geração" onchange="qseAdmFiltro.geracao=this.value;qseRenderAdm()"><option value="">Todas as gerações</option>${geracoes.map(g => `<option value="${g}"${g === f.geracao ? ' selected' : ''}>${qseGeracaoRotulo(g)}</option>`).join('')}</select>
       <button class="btn" onclick="qseExportarCsv()"><i class="ti ti-download"></i> Exportar planilha</button>
+      ${semLoginComEmail ? `<button class="btn" onclick="qseCriarLogins()"><i class="ti ti-user-plus"></i> Criar login pra quem não tem (${semLoginComEmail})</button>` : ''}
     </div>
     <div class="card psp"><div class="psp-top">
       <div class="psp-total"><div class="val">${todas.length}</div><div class="lbl">gestores</div></div>
       <div class="psp-divider"></div>
       <div class="psp-total"><div class="val">${preencheram}</div><div class="lbl">já preencheram o "Quem sou eu"</div></div>
+      ${semLogin.length ? `<div class="psp-divider"></div><div class="psp-total"><div class="val">${semLogin.length}</div><div class="lbl">ainda sem login no portal</div></div>` : ''}
       ${tipos.map(t => `<div class="psp-divider"></div><div class="psp-total"><div class="val">${todas.filter(l => l.tipo === t).length}</div><div class="lbl">${escHtml(t)}</div></div>`).join('')}
     </div></div>
     <div id="qseAdmLista"></div>`;
@@ -330,6 +336,7 @@ function qseRenderAdmLista() {
       <div class="avatar">${l.foto ? `<img src="${escHtml(l.foto)}" alt="">` : escHtml(initials(l.nome))}</div>
       <div class="qse-adm-txt">
         <b>${escHtml(l.nome)}</b>
+        ${l.temLogin ? '' : '<span class="qse-semlogin"><i class="ti ti-lock"></i>sem login no portal</span>'}
         <span class="qse-adm-meta">${[l.tipo, l.geracao ? qseGeracaoRotulo(l.geracao) : '', l.rh.uf].filter(Boolean).map(escHtml).join(' · ') || '<i>sem dados do RH</i>'}</span>
         ${form ? `<span class="qse-adm-linha"><i class="ti ti-school"></i>${escHtml(form)}</span>` : ''}
         ${idi ? `<span class="qse-adm-linha"><i class="ti ti-language"></i>${escHtml(idi)}</span>` : ''}
@@ -343,14 +350,48 @@ function qseRenderAdmLista() {
 function qseAbrirFicha(pid) {
   const l = qseLinhasAdm().find(x => x.pid === pid); if (!l) return;
   r$('qseFichaCorpo').innerHTML = qseCartaoHtml({ nome: l.nomeCurto || l.nome, foto: l.foto, rh: l.rh, cand: l.cand, dados: l.dados, editavel: false })
-    + (l.dados.atualizado_em ? `<div class="rec-meta" style="margin-top:10px">Preenchido/atualizado pelo gestor em ${new Date(l.dados.atualizado_em).toLocaleDateString('pt-BR')}</div>` : '');
+    + (l.dados.atualizado_em ? `<div class="rec-meta" style="margin-top:10px">Preenchido/atualizado pelo gestor em ${new Date(l.dados.atualizado_em).toLocaleDateString('pt-BR')}</div>` : '')
+    + (l.temLogin ? '' : `<div class="qse-aviso" style="margin:12px 0 0;align-items:center"><i class="ti ti-lock"></i><div style="flex:1">${escHtml(l.nomeCurto || l.nome)} ainda não tem login no portal${l.email ? ' (' + escHtml(l.email) + ')' : ' e não tem e-mail no cadastro'}.</div>
+        ${l.email ? `<button class="btn btn-primary btn-sm" id="qseBtnLogin" onclick="qseCriarLogin('${l.pid}')"><i class="ti ti-user-plus"></i> Criar login</button>` : ''}</div>`);
   r$('mQseFicha').classList.add('open');
+}
+
+// Cria o login com a senha padrão (mesma função do PDI/Monitoria). O nome do
+// perfil é o nome do cadastro, então o banco liga o login a essa pessoa sozinho.
+async function qseCriarLogin(pid) {
+  const l = qseLinhasAdm().find(x => x.pid === pid); if (!l || !l.email) return;
+  const btn = r$('qseBtnLogin'); if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2"></i> Criando...'; }
+  const res = await criarLoginGestor(l.email, l.nomeCurto || l.nome);
+  toast(res.msg, !res.ok);
+  await loadGestorProfiles();
+  fecharModal('mQseFicha');
+  qseRenderAdm();
+}
+
+async function qseCriarLogins() {
+  const alvos = qseLinhasAdm().filter(l => !l.temLogin && l.email);
+  if (!alvos.length) return;
+  if (!confirm(`Criar login pra ${alvos.length} gestor${alvos.length > 1 ? 'es' : ''} que ainda não ${alvos.length > 1 ? 'têm' : 'tem'} acesso ao portal?
+
+O login é o e-mail Perbras e a senha padrão é "${SELF_SIGNUP_PASSWORD}". Ninguém recebe e-mail automático — você avisa cada um.`)) return;
+  const ok = [], falhou = [];
+  for (let i = 0; i < alvos.length; i++) {
+    toast(`Criando logins... ${i + 1} de ${alvos.length}`);
+    const l = alvos[i];
+    const res = await criarLoginGestor(l.email, l.nomeCurto || l.nome);
+    (res.ok ? ok : falhou).push(`${l.nomeCurto || l.nome} (${l.email})${res.ok ? '' : ': ' + res.msg}`);
+    await new Promise(r => setTimeout(r, 400));
+  }
+  await loadGestorProfiles();
+  qseRenderAdm();
+  toast(`${ok.length} login${ok.length !== 1 ? 's' : ''} criado${ok.length !== 1 ? 's' : ''}${falhou.length ? ' · ' + falhou.length + ' com problema' : ''}.`, !!falhou.length);
+  if (falhou.length) alert('Não consegui criar estes:\n\n' + falhou.join('\n'));
 }
 
 function qseExportarCsv() {
   const linhas = window._qseLinhas || qseLinhasAdm();
   const cel = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const cab = ['Matrícula', 'Nome', 'Tipo', 'Geração', 'Ano de nascimento', 'Cargo', 'Unidade', 'UF', 'Admissão', 'Formação', 'Formação complementar', 'Idiomas', 'Preenchido em'];
+  const cab = ['Matrícula', 'Nome', 'Tipo', 'Geração', 'Ano de nascimento', 'Cargo', 'Unidade', 'UF', 'Admissão', 'Formação', 'Formação complementar', 'Idiomas', 'Preenchido em', 'Tem login'];
   const out = [cab.join(';')].concat(linhas.map(l => {
     const d = l.dados;
     return [l.rh.matricula, l.nome, l.tipo, l.geracao, (l.rh.nascimento || '').slice(0, 4), cargoBonito(l.rh.cargo), l.rh.estabelecimento, l.rh.uf,
@@ -358,7 +399,7 @@ function qseExportarCsv() {
       (d.formacao || []).map(x => [x.curso, x.instituicao, x.ano].filter(Boolean).join(' - ')).join(' | '),
       (d.complementar || []).map(x => [x.tipo, x.nome, x.instituicao, x.ano].filter(Boolean).join(' - ')).join(' | '),
       (d.idiomas || []).map(x => `${x.idioma}${x.nivel ? ' (' + x.nivel + ')' : ''}`).join(' | '),
-      d.atualizado_em ? new Date(d.atualizado_em).toLocaleDateString('pt-BR') : ''].map(cel).join(';');
+      d.atualizado_em ? new Date(d.atualizado_em).toLocaleDateString('pt-BR') : '', l.temLogin ? 'Sim' : 'Não'].map(cel).join(';');
   }));
   const blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -416,6 +457,7 @@ function qseExportarCsv() {
   .qse-adm-meta { color: var(--text2); font-size: 12px; }
   .qse-adm-linha { display: flex; gap: 5px; align-items: flex-start; color: var(--text2); font-size: 12px; }
   .qse-adm-linha i { margin-top: 1px; color: var(--text3); }
+  .qse-semlogin { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--text2); background: var(--bg2); border-radius: 999px; padding: 2px 8px; }
   .qse-ok { position: absolute; top: 10px; right: 10px; color: #3a8a00; font-size: 17px; }
   #mQseFicha .modal { max-width: 760px; }
   @media (max-width: 760px) {
