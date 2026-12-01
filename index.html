@@ -1323,9 +1323,11 @@
   <button class="nav-item admin-only" onclick="goPage('monitorias',this)"><i class="ti ti-clipboard-check"></i><span>Monitorias</span></button>
   <button class="nav-item gestor-only" id="navItemMeuPdi" onclick="goPage('meupdi',this)"><i class="ti ti-target-arrow"></i><span>Meu PDI</span></button>
   <button class="nav-item gestor-only" onclick="goPage('minhamonitoria',this)"><i class="ti ti-clipboard-check"></i><span>Minha Monitoria</span></button>
+  <button class="nav-item gestor-only" onclick="goPage('quemsoueu',this);qseAbrir()"><i class="ti ti-id-badge-2"></i><span>Quem sou eu</span></button>
   <button class="nav-item gestor-only" onclick="goPage('trajetoria',this)"><i class="ti ti-map-pin-heart"></i><span>Minha Trajetória</span></button>
   <button class="nav-item gestor-only" id="navItemEad" onclick="eadCursoAberto=null;eadPreview=false;goPage('ead',this);renderEadGestor()"><i class="ti ti-device-laptop"></i><span>Cursos EAD</span></button>
   <button class="nav-item admin-only" onclick="goPage('trilhaadm',this)"><i class="ti ti-route"></i><span>Trilha &amp; Auxílios</span></button>
+  <button class="nav-item admin-only" onclick="goPage('quemequem',this);qseAbrirAdm()"><i class="ti ti-id-badge-2"></i><span>Quem é quem</span></button>
   <button class="nav-item" id="navItemAv360" onclick="goPage('av360',this)"><i class="ti ti-users-group"></i><span>Avaliação 360º</span></button>
   <div class="sidebar-foot">
     <div class="sidebar-user" id="sidebarUser"></div>
@@ -5171,6 +5173,8 @@ async function uploadMinhaFoto(input) {
     profile.foto_url = url;
     toast('Foto atualizada!');
     renderMeuPDI();
+    if (typeof qseRender === 'function') qseRender();
+    if (typeof renderTrajetoria === 'function') renderTrajetoria();
   } catch(e) {
     toast('Erro ao enviar foto: ' + e.message, true);
   }
@@ -7835,5 +7839,6 @@ olhinhoSenhas();
 tratarLinkDeEmail().then(pedeSenha => { if (!pedeSenha) bootstrap(); });
 </script>
 <script src="ead.js"></script>
+<script src="qse.js"></script>
 </body>
 </html>
