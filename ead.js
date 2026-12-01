@@ -429,9 +429,12 @@ async function eadRenderItem(c) {
   const m = s.mods.find(x => x.id === eadItemAberto);
   if (!m) { main.innerHTML = '<div class="empty">Módulo não encontrado.</div>'; return; }
   const visto = eadVisto(m.id), idx = s.mods.indexOf(m), prox = s.mods[idx + 1];
+  // PDF e vídeo: o botão só libera depois de ler todas as páginas / assistir até o fim
+  const travado = !visto && !eadPreview && (m.tipo === 'pdf' || m.tipo === 'video');
+  const dica = m.tipo === 'pdf' ? 'Leia todas as páginas para liberar' : m.tipo === 'video' ? 'Assista até o fim para liberar' : '';
   const rodape = `<div class="ead-rodape">
       ${visto ? '<span class="ead-visto"><i class="ti ti-circle-check"></i> Módulo concluído</span>'
-        : `<button class="btn btn-primary" onclick="eadMarcarVisto('${m.id}', this)" ${eadPreview ? 'disabled title="Pré-visualização"' : ''}><i class="ti ti-check"></i> Concluí este módulo</button>`}
+        : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn btn-primary" id="eadBtnConcluir" onclick="eadMarcarVisto('${m.id}', this)" ${eadPreview ? 'disabled title="Pré-visualização"' : travado ? 'disabled' : ''}><i class="ti ti-check"></i> Concluí este módulo</button>${travado ? `<span class="rec-meta" id="eadConcluirDica"><i class="ti ti-lock"></i> ${dica}</span>` : ''}</div>`}
       ${prox ? `<button class="btn" onclick="eadItemAberto='${prox.id}';renderEadGestor()">Próximo <i class="ti ti-arrow-right"></i></button>`
         : s.temProva ? `<button class="btn" onclick="eadItemAberto='prova';renderEadGestor()">Ir para a prova <i class="ti ti-arrow-right"></i></button>` : ''}
     </div>`;
@@ -442,14 +445,116 @@ async function eadRenderItem(c) {
     const url = await eadUrl(m.arquivo_path);
     if (eadItemAberto !== m.id) return;
     if (m.tipo === 'video') {
-      main.innerHTML = cab + `<video class="ead-video" controls controlsList="nodownload" preload="metadata" src="${escHtml(url)}"></video>` + rodape;
-      const v = main.querySelector('video');
-      if (!visto && !eadPreview) v.addEventListener('ended', () => eadMarcarVisto(m.id));
+      main.innerHTML = cab + `<video class="ead-video" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="metadata" src="${escHtml(url)}"></video>`
+        + (visto || eadPreview ? '' : '<div class="rec-meta" style="margin-top:6px"><i class="ti ti-info-circle"></i> Dá para pausar e voltar, mas não para adiantar o que ainda não foi assistido. Ao terminar, o módulo é concluído.</div>') + rodape;
+      if (!visto && !eadPreview) eadTravarVideo(main.querySelector('video'), m);
+    } else if (window.pdfjsLib) {
+      main.innerHTML = cab + `<div class="ead-pdfv">
+          <div class="ead-pdfv-bar">
+            <button class="btn btn-sm" id="eadPdfAnt" onclick="eadPdfIr(eadPdfSt.pag - 1)"><i class="ti ti-chevron-left"></i> Anterior</button>
+            <span id="eadPdfPag">Carregando...</span>
+            <button class="btn btn-sm" id="eadPdfProx" onclick="eadPdfIr(eadPdfSt.pag + 1)">Próxima <i class="ti ti-chevron-right"></i></button>
+            <span class="ead-pdfv-lidas" id="eadPdfLidas"></span>
+          </div>
+          <div class="ead-bar" style="margin:8px 0 10px"><span id="eadPdfBar" style="width:0"></span></div>
+          <div class="ead-pdfv-wrap"><canvas id="eadPdfCanvas"></canvas><div class="ead-pdfv-timer" id="eadPdfTimer"></div></div>
+        </div>` + rodape;
+      await eadAbrirPdfViewer(m, url, visto);
     } else {
-      main.innerHTML = cab + `<iframe class="ead-pdf" src="${escHtml(url)}#view=FitH" title="${escHtml(m.titulo)}"></iframe>
-        <div style="margin-top:8px"><button class="btn btn-sm" onclick="eadAbrirArquivo('${m.arquivo_path}')"><i class="ti ti-external-link"></i> Abrir o PDF em tela cheia</button></div>` + rodape;
+      main.innerHTML = cab + `<iframe class="ead-pdf" src="${escHtml(url)}#view=FitH" title="${escHtml(m.titulo)}"></iframe>` + rodape;
     }
   } catch (e) { main.innerHTML = cab + `<div class="mp-alert">Não consegui abrir o arquivo agora (${escHtml(e.message)}). Tente de novo em instantes.</div>`; }
+}
+
+// ---------- leitor de PDF página a página ----------
+// Cada página só conta como lida depois de EAD_SEG_PAGINA segundos na tela
+// (com a aba do portal aberta). O progresso fica salvo no navegador.
+const EAD_SEG_PAGINA = 8;
+let eadPdfSt = null;
+const eadChave = (tipo, mid) => `ead_${tipo}_${eadPid() || 'x'}_${mid}`;
+function eadLer(k, padrao) { try { const v = localStorage.getItem(k); return v == null ? padrao : JSON.parse(v); } catch (e) { return padrao; } }
+function eadGravar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+async function eadAbrirPdfViewer(m, url, visto) {
+  if (eadPdfSt && eadPdfSt.timer) clearInterval(eadPdfSt.timer);
+  try {
+    const doc = await pdfjsLib.getDocument({ url }).promise;
+    if (eadItemAberto !== m.id) return;
+    eadPdfSt = { mid: m.id, doc, n: doc.numPages, pag: 1, lidas: new Set(eadLer(eadChave('pdf', m.id), [])), livre: visto || eadPreview, timer: null, task: null };
+    const prim = [...Array(doc.numPages).keys()].map(i => i + 1).find(p => !eadPdfSt.lidas.has(p)) || 1;
+    await eadPdfIr(eadPdfSt.livre ? 1 : prim);
+  } catch (e) {
+    const w = r$('eadPdfPag'); if (w) w.textContent = 'Não consegui abrir o PDF: ' + e.message;
+  }
+}
+async function eadPdfIr(p) {
+  const st = eadPdfSt; if (!st || eadItemAberto !== st.mid) return;
+  p = Math.max(1, Math.min(st.n, p)); st.pag = p;
+  if (st.timer) { clearInterval(st.timer); st.timer = null; }
+  const cv = r$('eadPdfCanvas'); if (!cv) return;
+  eadPdfAtualiza();
+  const page = await st.doc.getPage(p);
+  if (st.pag !== p) return;
+  const w = Math.min((cv.parentElement.clientWidth || 720) - 22, 1000), dpr = window.devicePixelRatio || 1;
+  const vp = page.getViewport({ scale: (w / page.getViewport({ scale: 1 }).width) * dpr });
+  if (st.task) { try { st.task.cancel(); } catch (e) {} }
+  cv.width = vp.width; cv.height = vp.height; cv.style.width = w + 'px'; cv.style.height = (vp.height / dpr) + 'px';
+  st.task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp });
+  try { await st.task.promise; } catch (e) { return; }
+  if (st.pag !== p) return;
+  if (!st.livre && !st.lidas.has(p)) {
+    let falta = EAD_SEG_PAGINA; eadPdfAtualiza(falta);
+    st.timer = setInterval(() => {
+      if (eadPdfSt !== st || eadItemAberto !== st.mid || !r$('eadPdfCanvas')) { clearInterval(st.timer); return; }
+      if (document.hidden || st.pag !== p) return;          // aba escondida não conta
+      if (--falta > 0) { eadPdfAtualiza(falta); return; }
+      clearInterval(st.timer); st.timer = null;
+      st.lidas.add(p); eadGravar(eadChave('pdf', st.mid), [...st.lidas]);
+      eadPdfAtualiza();
+    }, 1000);
+  }
+}
+function eadPdfAtualiza(falta) {
+  const st = eadPdfSt; if (!st) return;
+  const n = st.n, lidas = st.livre ? n : st.lidas.size, set = (id, f) => { const el = r$(id); if (el) f(el); };
+  set('eadPdfPag', el => el.textContent = `Página ${st.pag} de ${n}`);
+  set('eadPdfAnt', el => el.disabled = st.pag <= 1);
+  set('eadPdfProx', el => el.disabled = st.pag >= n);
+  set('eadPdfLidas', el => el.innerHTML = st.livre ? '' : `<i class="ti ti-book-2"></i> ${lidas} de ${n} páginas lidas`);
+  set('eadPdfBar', el => el.style.width = Math.round(lidas / n * 100) + '%');
+  set('eadPdfTimer', el => {
+    el.className = 'ead-pdfv-timer' + (falta ? ' on' : st.lidas.has(st.pag) && !st.livre ? ' ok' : '');
+    el.innerHTML = falta ? `<i class="ti ti-hourglass"></i> Lendo esta página… ${falta}s` : st.lidas.has(st.pag) && !st.livre ? '<i class="ti ti-check"></i> Página lida' : '';
+  });
+  const tudo = st.livre || st.lidas.size >= n;
+  set('eadBtnConcluir', el => { if (!eadPreview) el.disabled = !tudo; });
+  set('eadConcluirDica', el => el.innerHTML = tudo ? '<i class="ti ti-circle-check"></i> Todas as páginas lidas' : `<i class="ti ti-lock"></i> Leia todas as páginas para liberar (${lidas}/${n})`);
+}
+document.addEventListener('keydown', e => {
+  if (!eadPdfSt || !r$('eadPdfCanvas') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+  if (e.key === 'ArrowRight') eadPdfIr(eadPdfSt.pag + 1);
+  if (e.key === 'ArrowLeft') eadPdfIr(eadPdfSt.pag - 1);
+});
+
+// ---------- vídeo: não deixa adiantar além do que já foi assistido ----------
+function eadTravarVideo(v, m) {
+  const k = eadChave('vid', m.id);
+  let max = Number(eadLer(k, 0)) || 0, ultimo = 0;
+  v.addEventListener('loadedmetadata', () => { if (max > 3 && max < v.duration - 3) v.currentTime = max; }, { once: true });
+  v.addEventListener('timeupdate', () => {
+    if (v.seeking) return;
+    if (v.currentTime > max && v.currentTime - max < 2) {
+      max = v.currentTime;
+      if (Date.now() - ultimo > 4000) { ultimo = Date.now(); eadGravar(k, max); }
+    }
+  });
+  v.addEventListener('seeking', () => { if (v.currentTime > max + 1) v.currentTime = max; });
+  v.addEventListener('ratechange', () => { if (v.playbackRate > 2) v.playbackRate = 2; });
+  v.addEventListener('ended', () => {
+    eadGravar(k, v.duration || max);
+    const b = r$('eadBtnConcluir'); if (b) b.disabled = false;
+    eadMarcarVisto(m.id);
+  });
 }
 
 async function eadMarcarVisto(mid, btn) {
@@ -585,8 +690,16 @@ async function eadCertificado(cid, pid, btn) {
     const det = [eadCarga(c) ? `com carga horária de ${eadCarga(c)} hora${eadCarga(c) === 1 ? '' : 's'}` : null, x.nota != null ? `nota ${Number(x.nota).toLocaleString('pt-BR')}` : null].filter(Boolean).join(', ');
     doc.setFont('helvetica', 'normal'); doc.setFontSize(12); doc.setTextColor(...CINZA);
     doc.text(`${det ? det + ', ' : ''}em ${dataTxt}.`, cx, 121 + tl.length * 7 + 6, { align: 'center' });
-    doc.setDrawColor(...NAVY); doc.setLineWidth(0.3); doc.line(cx - 45, 168, cx + 45, 168);
-    doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('Recursos Humanos · Perbras', cx, 174, { align: 'center' });
+    // assinaturas: participante (esquerda) e Diretoria (direita)
+    const ax = cx - 62, bx = cx + 62;
+    doc.setDrawColor(...NAVY); doc.setLineWidth(0.3);
+    doc.line(ax - 42, 166, ax + 42, 166); doc.line(bx - 42, 166, bx + 42, 166);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...NAVY);
+    doc.text(doc.splitTextToSize(nome || 'Participante', 84)[0], ax, 172, { align: 'center' });
+    doc.text('Diretoria · Perbras', bx, 172, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...CINZA);
+    doc.text('Participante', ax, 177, { align: 'center' });
+    doc.text('Assinatura da empresa', bx, 177, { align: 'center' });
     doc.setFontSize(8.5); doc.setTextColor(...CINZA);
     doc.text(`Código de verificação: ${x.codigo}`, 34, H - 17);
     doc.text('Emitido pelo Mais Gestor', W - 18, H - 17, { align: 'right' });
@@ -642,10 +755,18 @@ function eadRotuloProximo(e) {
   .ead-item.ok .ead-item-chk { background: #2a6200; border-color: #2a6200; color: #fff; }
   .ead-item-txt { font-size: 13px; font-weight: 500; line-height: 1.35; display: flex; flex-direction: column; gap: 2px; }
   .ead-item-txt small { font-size: 11px; color: var(--text3); font-weight: 400; display: flex; align-items: center; gap: 3px; }
-  .ead-main { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 18px; min-height: 300px; }
+  .ead-main { min-width: 0; background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 18px; min-height: 300px; }
   .ead-mod-tit { margin-bottom: 12px; } .ead-mod-tit h3 { font-size: 17px; margin-top: 2px; }
   .ead-video { width: 100%; max-height: 70vh; border-radius: var(--radius); background: #000; }
   .ead-pdf { width: 100%; height: 72vh; border: 0.5px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+  .ead-main .btn:disabled, .ead-pdfv .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .ead-pdfv-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+  .ead-pdfv-lidas { margin-left: auto; color: var(--text2); font-size: 12.5px; display: flex; align-items: center; gap: 4px; }
+  .ead-pdfv-wrap { position: relative; background: var(--bg2); border-radius: var(--radius); padding: 10px; display: flex; justify-content: center; overflow: auto; max-height: 78vh; }
+  .ead-pdfv-wrap canvas { background: #fff; box-shadow: 0 2px 10px rgba(9,28,40,.12); }
+  .ead-pdfv-timer { position: absolute; top: 18px; right: 18px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; display: none; align-items: center; gap: 5px; }
+  .ead-pdfv-timer.on { display: flex; background: #0E2A3D; color: #BCFF48; }
+  .ead-pdfv-timer.ok { display: flex; background: #2a6200; color: #fff; }
   .ead-texto { font-size: 14px; line-height: 1.75; color: var(--text); max-width: 760px; }
   .ead-rodape { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 0.5px solid var(--border); }
   .ead-visto { color: #2a6200; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 5px; }
