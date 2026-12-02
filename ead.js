@@ -352,8 +352,11 @@ function eadPreVisualizar(id) {
 function renderEadGestor() {
   const el = r$('eadGestor'); if (!el) return;
   if (!eadOk) { el.innerHTML = '<div class="card empty">Os cursos ainda não estão disponíveis.</div>'; return; }
-  if (eadCursoAberto && eadCurso(eadCursoAberto)) { eadPlayer(eadCurso(eadCursoAberto)); return; }
+  const aberto = !!(eadCursoAberto && eadCurso(eadCursoAberto));
+  document.querySelectorAll('#page-ead .ead-so-lista').forEach(x => { x.style.display = aberto ? 'none' : ''; });
+  if (aberto) { eadPlayer(eadCurso(eadCursoAberto)); return; }
   eadCursoAberto = null; eadPreview = false;
+  const tit = r$('eadListaTit'); if (tit) tit.style.display = profile && profile.role === 'gestor' ? '' : 'none';
   const cursos = eadCursos.filter(c => c.publicado);
   if (!cursos.length) { el.innerHTML = '<div class="card empty"><i class="ti ti-device-laptop" style="font-size:28px;display:block;margin-bottom:8px"></i>Nenhum curso disponível ainda. Assim que o RH publicar, eles aparecem aqui.</div>'; return; }
   const ordem = c => { const s = eadStatus(c); return s.concl ? 2 : s.vistos ? 0 : 1; };
@@ -409,7 +412,7 @@ function eadPlayer(c) {
   const pct = s.concl ? 100 : Math.round((s.vistos + (s.temProva && s.aprovado ? 1 : 0)) / Math.max(1, s.total + (s.temProva ? 1 : 0)) * 100);
   el.innerHTML = `${eadPreview ? '<div class="mp-alert" style="margin-bottom:12px"><i class="ti ti-eye"></i> Pré-visualização do RH: é assim que o gestor vê. Nada do que você fizer aqui fica registrado.</div>' : ''}
     <div class="ead-head">
-      <button class="btn btn-sm" onclick="eadFecharCurso()"><i class="ti ti-arrow-left"></i> ${eadPreview ? 'Voltar ao editor' : 'Meus cursos'}</button>
+      <button class="btn btn-sm" onclick="eadFecharCurso()"><i class="ti ti-arrow-left"></i> ${eadPreview ? 'Voltar ao editor' : 'Voltar pra Trilha & Cursos'}</button>
       <div style="flex:1;min-width:0"><div class="ead-head-tit">${escHtml(c.titulo)}</div>
         <div class="ead-bar" style="margin-top:6px"><span style="width:${pct}%"></span></div></div>
       <span class="rec-meta" style="white-space:nowrap">${pct}%</span>

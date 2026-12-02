@@ -56,8 +56,7 @@ function qseDiasDesdeAniversario(nasc, hoje = new Date()) {
 function qseIdadeNoAno(nasc, ano = new Date().getFullYear()) { return nasc ? ano - +nasc.slice(0, 4) : null; }
 
 // Parabéns pro gestor: no dia e nos 3 dias seguintes (caso não entre bem no dia),
-// igual ao aniversário de empresa da Minha Trajetória. Aparece no Meu PDI,
-// na Minha Trajetória e no Quem sou eu.
+// igual ao aniversário de empresa (aba Minha história). Aparece no Meu PDI e no Meu perfil.
 async function qseAniversarioGestor() {
   document.querySelectorAll('.qse-niver').forEach(e => e.remove());
   if (!profile || profile.role !== 'gestor' || !profile.pessoa_id) return;
@@ -76,7 +75,7 @@ async function qseAniversarioGestor() {
       <span class="qse-niver-ico" aria-hidden="true">🎂</span>
       <div><b>Feliz aniversário, ${escHtml(nome)}!</b> ${quando} — toda a equipe do Mais Gestor e da Perbras deseja um novo ciclo cheio de saúde, conquistas e alegria. 🎉</div>
     </div>`;
-  ['page-meupdi', 'page-trajetoria', 'page-quemsoueu'].forEach(id => {
+  ['page-meupdi', 'page-quemsoueu'].forEach(id => {
     const t = document.querySelector(`#${id} > .page-title`);
     if (t) t.insertAdjacentHTML('afterend', html);
   });
@@ -398,7 +397,7 @@ function qseRenderAdm() {
     <div class="card psp"><div class="psp-top">
       <div class="psp-total"><div class="val">${todas.length}</div><div class="lbl">gestores</div></div>
       <div class="psp-divider"></div>
-      <div class="psp-total"><div class="val">${preencheram}</div><div class="lbl">já preencheram o "Quem sou eu"</div></div>
+      <div class="psp-total"><div class="val">${preencheram}</div><div class="lbl">já preencheram o perfil</div></div>
       ${semLogin.length ? `<div class="psp-divider"></div><div class="psp-total"><div class="val">${semLogin.length}</div><div class="lbl">ainda sem login no portal</div></div>` : ''}
       ${tipos.map(t => `<div class="psp-divider"></div><div class="psp-total"><div class="val">${todas.filter(l => l.tipo === t).length}</div><div class="lbl">${escHtml(t)}</div></div>`).join('')}
     </div></div>
@@ -576,13 +575,9 @@ function qseExportarCsv() {
 
   const ancora = document.getElementById('page-ead');
   if (ancora) ancora.insertAdjacentHTML('afterend', `
-  <div class="page" id="page-quemsoueu">
-    <div class="page-title">Quem sou eu</div>
-    <div id="qseGestor"><div class="loading">Carregando...</div></div>
-  </div>
   <div class="page" id="page-quemequem">
     <div class="page-title">Quem é quem</div>
-    <p style="font-size:12.5px;color:var(--text2);margin:-1rem 0 1.25rem;max-width:640px;line-height:1.6">Perfil dos gestores: tipo e geração vêm do cadastro do RH; formação, formação complementar e idiomas são preenchidos por eles na aba "Quem sou eu".</p>
+    <p style="font-size:12.5px;color:var(--text2);margin:-1rem 0 1.25rem;max-width:640px;line-height:1.6">Perfil dos gestores: tipo e geração vêm do cadastro do RH; formação, formação complementar e idiomas são preenchidos por eles na aba "Meu perfil".</p>
     <div id="qseAdm"><div class="loading">Carregando...</div></div>
   </div>`);
 

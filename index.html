@@ -1072,6 +1072,9 @@
     .trc-filtro { margin-left: 0; }
   }
   .ta-sub { display: none; } .ta-sub.active { display: block; animation: pageIn .3s ease; }
+  #perfilTabs { margin-bottom: 1.25rem; }
+  .ead-lista-tit { display: flex; align-items: center; gap: 8px; margin: 1.75rem 0 .75rem; font-size: 15px; }
+  .ead-lista-tit i { color: var(--blue); }
 
   /* Trilha dos gestores (admin): filtros, resumo, lista e mapa */
   .ta-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 1rem; }
@@ -1323,9 +1326,8 @@
   <button class="nav-item admin-only" onclick="goPage('monitorias',this)"><i class="ti ti-clipboard-check"></i><span>Monitorias</span></button>
   <button class="nav-item gestor-only" id="navItemMeuPdi" onclick="goPage('meupdi',this)"><i class="ti ti-target-arrow"></i><span>Meu PDI</span></button>
   <button class="nav-item gestor-only" onclick="goPage('minhamonitoria',this)"><i class="ti ti-clipboard-check"></i><span>Minha Monitoria</span></button>
-  <button class="nav-item gestor-only" onclick="goPage('quemsoueu',this);qseAbrir()"><i class="ti ti-id-badge-2"></i><span>Quem sou eu</span></button>
-  <button class="nav-item gestor-only" onclick="goPage('trajetoria',this)"><i class="ti ti-map-pin-heart"></i><span>Minha Trajetória</span></button>
-  <button class="nav-item gestor-only" id="navItemEad" onclick="eadCursoAberto=null;eadPreview=false;goPage('ead',this);renderEadGestor()"><i class="ti ti-device-laptop"></i><span>Cursos EAD</span></button>
+  <button class="nav-item gestor-only" id="navItemPerfil" onclick="goPage('quemsoueu',this);qseAbrir()"><i class="ti ti-id-badge-2"></i><span>Meu perfil</span></button>
+  <button class="nav-item gestor-only" id="navItemEad" onclick="eadCursoAberto=null;eadPreview=false;goPage('ead',this);renderEadGestor()"><i class="ti ti-route"></i><span>Trilha &amp; Cursos</span></button>
   <button class="nav-item admin-only" onclick="goPage('trilhaadm',this)"><i class="ti ti-route"></i><span>Trilha &amp; Auxílios</span></button>
   <button class="nav-item admin-only" onclick="goPage('quemequem',this);qseAbrirAdm()"><i class="ti ti-id-badge-2"></i><span>Quem é quem</span></button>
   <button class="nav-item" id="navItemAv360" onclick="goPage('av360',this)"><i class="ti ti-users-group"></i><span>Avaliação 360º</span></button>
@@ -1713,24 +1715,37 @@
     <div id="mmEmpty" class="empty" style="display:none"><i class="ti ti-hourglass" style="font-size:28px;display:block;margin-bottom:8px"></i>O consolidado da sua monitoria ainda não foi publicado pelo RH.<br>Assim que estiver pronto, ele aparece aqui.</div>
   </div>
 
-  <!-- MINHA TRAJETÓRIA (visão do gestor) -->
-  <div class="page" id="page-trajetoria">
-    <div class="page-title">Minha Trajetória</div>
-    <div id="trajAniversario" class="mp-spotlight celebrate mp-anim" style="display:none;margin-bottom:1rem"></div>
-    <div id="trajHeader" class="card mp-anim" style="animation-delay:.02s"></div>
-    <div id="trajSemVinculo" class="empty" style="display:none"><i class="ti ti-user-question" style="font-size:28px;display:block;margin-bottom:8px"></i>Seu cadastro ainda não foi vinculado ao registro de admissão — pede pro RH vincular, pra aparecer seu canal de entrada e tempo de casa aqui.</div>
-    <div id="trajTrilha" class="mp-anim" style="animation-delay:.06s"></div>
-    <div id="trajAuxilios" class="mp-anim" style="animation-delay:.08s"></div>
-    <div class="traj-timeline-head">
-      <div class="card-title" style="margin:0">Linha do tempo</div>
-      <button class="btn btn-primary" onclick="abrirNovoMarco()"><i class="ti ti-plus"></i> Adicionar marco</button>
+  <!-- MEU PERFIL (gestor): perfil (qse.js) · minha história · auxílios -->
+  <div class="page" id="page-quemsoueu">
+    <div class="page-title">Meu perfil</div>
+    <div class="tl-tabs" id="perfilTabs">
+      <button class="tl-tab active" onclick="perfilTab('perfil',this)"><i class="ti ti-id-badge-2"></i> Perfil</button>
+      <button class="tl-tab" onclick="perfilTab('historia',this)"><i class="ti ti-book-2"></i> Minha história</button>
+      <button class="tl-tab" onclick="perfilTab('auxilios',this)"><i class="ti ti-gift"></i> Auxílios e incentivos</button>
     </div>
-    <div id="trajTimeline" class="mp-anim" style="animation-delay:.1s"></div>
+    <div class="ta-sub perfil-sub active" id="perfil-perfil">
+      <div id="qseGestor"><div class="loading">Carregando...</div></div>
+    </div>
+    <div class="ta-sub perfil-sub" id="perfil-historia">
+      <div id="trajAniversario" class="mp-spotlight celebrate mp-anim" style="display:none;margin-bottom:1rem"></div>
+      <div id="trajHeader" class="card mp-anim" style="animation-delay:.02s"></div>
+      <div id="trajSemVinculo" class="empty" style="display:none"><i class="ti ti-user-question" style="font-size:28px;display:block;margin-bottom:8px"></i>Seu cadastro ainda não foi vinculado ao registro de admissão — pede pro RH vincular, pra aparecer seu canal de entrada e tempo de casa aqui.</div>
+      <div class="traj-timeline-head">
+        <div class="card-title" style="margin:0">Linha do tempo</div>
+        <button class="btn btn-primary" onclick="abrirNovoMarco()"><i class="ti ti-plus"></i> Adicionar marco</button>
+      </div>
+      <div id="trajTimeline" class="mp-anim" style="animation-delay:.1s"></div>
+    </div>
+    <div class="ta-sub perfil-sub" id="perfil-auxilios">
+      <div id="trajAuxilios" class="mp-anim"></div>
+    </div>
   </div>
 
-  <!-- CURSOS EAD (gestor; o RH usa pra pré-visualizar) -->
+  <!-- TRILHA & CURSOS (gestor; o RH usa pra pré-visualizar curso EAD) -->
   <div class="page" id="page-ead">
-    <div class="page-title">Cursos EAD</div>
+    <div class="page-title">Trilha &amp; Cursos</div>
+    <div class="ead-so-lista"><div id="trajTrilha" class="mp-anim" style="animation-delay:.04s"></div></div>
+    <div class="ead-so-lista card-title ead-lista-tit" id="eadListaTit"><i class="ti ti-device-laptop"></i> Cursos EAD no Mais Gestor</div>
     <div id="eadGestor"><div class="loading">Carregando...</div></div>
   </div>
 
@@ -6688,8 +6703,8 @@ function trajIr(n) {
 
 // Setas do teclado viram as páginas quando a trajetória está aberta
 document.addEventListener('keydown', e => {
-  const pg = r$('page-trajetoria');
-  if (!pg || !pg.classList.contains('active') || !r$('trajLivro')) return;
+  const pg = r$('page-quemsoueu'), sub = r$('perfil-historia');
+  if (!pg || !pg.classList.contains('active') || !sub || !sub.classList.contains('active') || !r$('trajLivro')) return;
   if (document.querySelector('.modal-overlay.open') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (e.key === 'ArrowRight') trajIr(trajPag + 1);
   if (e.key === 'ArrowLeft') trajIr(trajPag - 1);
@@ -7262,7 +7277,7 @@ function trilhaProximoHtml(pessoaId) {
   </div>`;
 }
 
-// Gestor: seção na Minha Trajetória
+// Gestor: topo da página Trilha & Cursos
 async function renderTrilhaGestor() {
   const el = r$('trajTrilha'); if (!el) return;
   const pid = profile && profile.pessoa_id;
@@ -7351,7 +7366,7 @@ function renderAuxiliosGestor() {
   const el = r$('trajAuxilios'); if (!el) return;
   const pid = profile && profile.pessoa_id;
   const meus = auxilios.filter(a => pid && a.pessoa_id === pid).sort((a,b) => (auxStatus(a).cls==='enc') - (auxStatus(b).cls==='enc') || b.inicio.localeCompare(a.inicio));
-  if (!meus.length) { el.innerHTML = ''; return; }
+  if (!meus.length) { el.innerHTML = '<div class="empty"><i class="ti ti-gift" style="font-size:28px;display:block;margin-bottom:8px"></i>Nenhum auxílio ou incentivo registrado pra você no momento.<br>Quando o RH cadastrar um (moradia, mobilidade, bolsa de estudo...), ele aparece aqui.</div>'; return; }
   el.innerHTML = `<div class="card"><div class="card-title"><i class="ti ti-home-dollar"></i> Meus auxílios e incentivos</div>
     <div class="aux-grid">${meus.map(a => { const st = auxStatus(a); return `<div class="aux-card ${st.cls}">
       <span class="aux-ico"><i class="ti ${AUX_ICO[a.tipo]||'ti-coin'}"></i></span>
@@ -7365,6 +7380,13 @@ function renderAuxiliosGestor() {
 }
 
 // ---------- Admin ----------
+function perfilTab(tab, btn) {
+  document.querySelectorAll('#perfilTabs .tl-tab').forEach(t => t.classList.remove('active'));
+  (btn || document.querySelector(`#perfilTabs .tl-tab[onclick*="'${tab}'"]`)).classList.add('active');
+  document.querySelectorAll('#page-quemsoueu .perfil-sub').forEach(p => p.classList.remove('active'));
+  r$('perfil-' + tab).classList.add('active');
+}
+
 function switchTrilhaTab(tab, btn) {
   document.querySelectorAll('#page-trilhaadm > .tl-tabs > .tl-tab').forEach(t => t.classList.remove('active'));
   btn.classList.add('active');
