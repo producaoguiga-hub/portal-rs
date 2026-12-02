@@ -1058,6 +1058,10 @@
   .trr-meta .ok { color: var(--green-text); font-weight: 600; }
   .trr-meta .tr-val.vence, .trr-meta .tr-val.vencido { color: var(--amber-text); font-weight: 600; }
   .tr-foto { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex-shrink: 0; cursor: zoom-in; }
+  .tr-foto-arq { display: inline-flex; align-items: center; justify-content: center; background: var(--red-bg); color: var(--red-text); font-size: 20px; text-decoration: none; cursor: pointer; }
+  .tr-foto-arq:hover { filter: brightness(.95); }
+  .tr-pdf-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 600; }
+  .tr-pdf-link i { font-size: 20px; color: var(--red-text); }
   .tr-pts { font-size: 11px; font-weight: 700; color: var(--perbras-azul); white-space: nowrap; background: var(--blue-bg); padding: 2px 7px; border-radius: 10px; }
   .trr.feita .tr-pts { color: #4a8a00; background: var(--green-bg); }
   .trc-vazio { text-align: center; padding: 18px; font-size: 13px; color: var(--text2); }
@@ -2172,7 +2176,7 @@
     <div id="ecInfo" style="font-size:12.5px;color:var(--text2);line-height:1.6;margin:-0.5rem 0 1rem"></div>
     <div class="form-grid" style="grid-template-columns:1fr">
       <div class="fg"><label>Quando você concluiu?</label><input id="ecData" type="date"></div>
-      <div class="fg"><label>Foto <span style="font-weight:400;color:var(--text3)">(da atividade, do certificado… opcional)</span></label><input id="ecFoto" type="file" accept="image/*" onchange="ecPreview(this)"><img id="ecFotoPrev" style="display:none;max-height:180px;border-radius:6px;margin-top:8px"></div>
+      <div class="fg"><label>Foto ou PDF <span style="font-weight:400;color:var(--text3)">(da atividade, do certificado… opcional)</span></label><input id="ecFoto" type="file" accept="image/*,.pdf,application/pdf" onchange="ecPreview(this)"><img id="ecFotoPrev" style="display:none;max-height:180px;border-radius:6px;margin-top:8px"><a id="ecPdfPrev" class="tr-pdf-link" target="_blank" rel="noopener" style="display:none"><i class="ti ti-file-type-pdf"></i> <span></span></a></div>
       <div class="fg"><label>Comentário <span style="font-weight:400;color:var(--text3)">(o que você aprendeu — opcional)</span></label><textarea id="ecComent"></textarea></div>
     </div>
     <div class="modal-footer">
@@ -7181,6 +7185,9 @@ function trilhaProxima(pessoaId) {
   return trilhaEtapas.find(e => e.ativo && !trilhaProg.some(p => p.pessoa_id === pessoaId && p.etapa_id === e.id)) || null;
 }
 
+// Anexo da conclusão da etapa: foto ou PDF (ou outro arquivo)
+function trAnexoEhImagem(url) { return /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)(\?|$)/i.test(url || ''); }
+
 function trilhaEtapaHtml(e, pessoaId, editavel) {
   const p = trilhaProg.find(x => x.pessoa_id === pessoaId && x.etapa_id === e.id);
   const v = p ? trilhaValidade(p) : null;
@@ -7191,7 +7198,9 @@ function trilhaEtapaHtml(e, pessoaId, editavel) {
   return `<div class="trr${p ? ' feita' : ''}${vencida ? ' vencida' : ''}" ${editavel ? `onclick="abrirConcluirEtapa('${e.id}')" title="${p ? 'Editar conclusão' : 'Marcar como concluída'}"` : ''}>
     <span class="tr-check">${vencida ? '<i class="ti ti-refresh"></i>' : p ? '<i class="ti ti-check"></i>' : ''}</span>
     <div class="trr-txt"><div class="trr-nome">${escHtml(e.nome)}</div><div class="trr-meta">${meta}</div></div>
-    ${p && p.foto_url ? `<img class="tr-foto" src="${p.foto_url}" loading="lazy" onclick="event.stopPropagation();window.open('${p.foto_url}','_blank')">` : ''}
+    ${p && p.foto_url ? (trAnexoEhImagem(p.foto_url)
+      ? `<img class="tr-foto" src="${p.foto_url}" loading="lazy" onclick="event.stopPropagation();window.open('${p.foto_url}','_blank')">`
+      : `<a class="tr-foto tr-foto-arq" href="${escHtml(p.foto_url)}" target="_blank" rel="noopener" title="Abrir o anexo" onclick="event.stopPropagation()"><i class="ti ${/\.pdf(\?|$)/i.test(p.foto_url) ? 'ti-file-type-pdf' : 'ti-file'}"></i></a>`) : ''}
     <span class="tr-pts">+${e.pontos}</span>
   </div>`;
 }
@@ -7304,16 +7313,23 @@ function abrirConcluirEtapa(etapaId) {
   r$('ecData').value = p ? p.concluido_em : hojeISO();
   r$('ecComent').value = p ? (p.comentario||'') : '';
   r$('ecFoto').value = '';
-  const prev = r$('ecFotoPrev');
-  if (p && p.foto_url) { prev.src = p.foto_url; prev.style.display = ''; } else { prev.style.display = 'none'; prev.src = ''; }
+  const prev = r$('ecFotoPrev'), pdf = r$('ecPdfPrev');
+  prev.style.display = 'none'; prev.src = ''; pdf.style.display = 'none';
+  if (p && p.foto_url) {
+    if (trAnexoEhImagem(p.foto_url)) { prev.src = p.foto_url; prev.style.display = ''; }
+    else { pdf.href = p.foto_url; pdf.querySelector('span').textContent = 'Ver o arquivo anexado'; pdf.style.display = ''; }
+  }
   r$('ecBtnDesfazer').style.display = p ? '' : 'none';
   r$('ecBtnSalvar').innerHTML = p ? '<i class="ti ti-check"></i> Salvar' : '<i class="ti ti-check"></i> Concluir etapa';
   r$('mEtapaConcluir').classList.add('open');
 }
 function ecPreview(input) {
-  const f = input.files[0], prev = r$('ecFotoPrev');
+  const f = input.files[0], prev = r$('ecFotoPrev'), pdf = r$('ecPdfPrev');
   if (!f) return;
-  prev.src = URL.createObjectURL(f); prev.style.display = '';
+  if (f.size > 20 * 1024 * 1024) { toast('Arquivo grande demais (máximo 20 MB).', true); input.value = ''; return; }
+  const url = URL.createObjectURL(f);
+  if (f.type && f.type.startsWith('image/')) { prev.src = url; prev.style.display = ''; pdf.style.display = 'none'; }
+  else { prev.style.display = 'none'; pdf.href = url; pdf.querySelector('span').textContent = f.name; pdf.style.display = ''; }
 }
 
 async function salvarEtapaConcluida() {
