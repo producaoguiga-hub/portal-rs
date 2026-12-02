@@ -2689,7 +2689,8 @@ function applyRoleUI() {
   if (isParticipante) {
     goPage('av360', r$('navItemAv360'));
   } else if (isGestor) {
-    goPage('meupdi', r$('navItemMeuPdi'));
+    goPage('quemsoueu', r$('navItemPerfil'));   // gestor cai no Meu perfil
+    if (typeof qseAbrir === 'function') qseAbrir();
   } else {
     goPage('rsgestao', document.querySelector('.nav-item.admin-only'));
   }
