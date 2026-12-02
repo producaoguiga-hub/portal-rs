@@ -33,6 +33,91 @@ function qseGeracao(nascimento) {
 }
 function qseGeracaoRotulo(g) { return !g ? '' : g === 'Baby Boomer' ? 'Baby Boomer' : 'Geração ' + g; }
 
+// ------------------------------------------------------------
+// ANIVERSÁRIOS (data de nascimento do cadastro do RH)
+// ------------------------------------------------------------
+const QSE_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+let qseAniMes = new Date().getMonth();   // mês mostrado no "Quem é quem"
+
+// "1992-08-16" → "16 de agosto" (sem o ano: aparece pro próprio gestor)
+function qseDiaMes(nasc) { if (!nasc) return ''; const [, m, d] = nasc.split('-'); return `${+d} de ${QSE_MESES[+m - 1]}`; }
+
+// Dias desde o aniversário deste ano (0 = hoje; negativo = ainda vai chegar).
+// 29/02 conta como 28/02 nos anos que não são bissextos.
+function qseDiasDesdeAniversario(nasc, hoje = new Date()) {
+  if (!nasc) return null;
+  const [, m, d] = nasc.split('-').map(Number);
+  const ano = hoje.getFullYear();
+  const bis = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+  const dia = (m === 2 && d === 29 && !bis) ? 28 : d;
+  const h = new Date(ano, hoje.getMonth(), hoje.getDate());
+  return Math.round((h - new Date(ano, m - 1, dia)) / 864e5);
+}
+function qseIdadeNoAno(nasc, ano = new Date().getFullYear()) { return nasc ? ano - +nasc.slice(0, 4) : null; }
+
+// Parabéns pro gestor: no dia e nos 3 dias seguintes (caso não entre bem no dia),
+// igual ao aniversário de empresa da Minha Trajetória. Aparece no Meu PDI,
+// na Minha Trajetória e no Quem sou eu.
+async function qseAniversarioGestor() {
+  document.querySelectorAll('.qse-niver').forEach(e => e.remove());
+  if (!profile || profile.role !== 'gestor' || !profile.pessoa_id) return;
+  let nasc = qseMeu && qseMeu.rh && qseMeu.rh.nascimento;
+  if (!nasc) {
+    try {
+      const r = await authFetch(`${SUPA_URL}/pessoas_rh?pessoa_id=eq.${profile.pessoa_id}&select=nascimento&limit=1`);
+      nasc = r.ok ? (((await r.json())[0] || {}).nascimento) : null;
+    } catch (e) { nasc = null; }
+  }
+  const dias = qseDiasDesdeAniversario(nasc);
+  if (dias == null || dias < 0 || dias > 3) return;
+  const nome = ((profile.gestor_nome || '').split(' ')[0]) || '';
+  const quando = dias === 0 ? 'Hoje é o seu dia' : (dias === 1 ? 'Ontem foi o seu dia' : `Dia ${qseDiaMes(nasc)} foi o seu dia`);
+  const html = `<div class="qse-niver mp-anim" role="status">
+      <span class="qse-niver-ico" aria-hidden="true">🎂</span>
+      <div><b>Feliz aniversário, ${escHtml(nome)}!</b> ${quando} — toda a equipe do Mais Gestor e da Perbras deseja um novo ciclo cheio de saúde, conquistas e alegria. 🎉</div>
+    </div>`;
+  ['page-meupdi', 'page-trajetoria', 'page-quemsoueu'].forEach(id => {
+    const t = document.querySelector(`#${id} > .page-title`);
+    if (t) t.insertAdjacentHTML('afterend', html);
+  });
+}
+
+// Lista de aniversariantes do mês (RH)
+function qseAniversariantesHtml(todas) {
+  const mes = qseAniMes;
+  const hoje = new Date();
+  const ano = hoje.getFullYear() + (mes < hoje.getMonth() && hoje.getMonth() - mes > 6 ? 1 : 0);
+  const lista = todas.filter(l => l.rh.nascimento && +l.rh.nascimento.slice(5, 7) === mes + 1)
+    .sort((a, b) => a.rh.nascimento.slice(8).localeCompare(b.rh.nascimento.slice(8)) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const semData = todas.filter(l => !l.rh.nascimento).length;
+  const itens = lista.map(l => {
+    const dia = +l.rh.nascimento.slice(8, 10);
+    const ehHoje = mes === hoje.getMonth() && dia === hoje.getDate();
+    const passou = mes === hoje.getMonth() && dia < hoje.getDate();
+    return `<button class="qse-ani-item${ehHoje ? ' hoje' : ''}${passou ? ' passou' : ''}" onclick="qseAbrirFicha('${l.pid}')">
+      <span class="qse-ani-dia"><b>${String(dia).padStart(2, '0')}</b>${QSE_MESES[mes].slice(0, 3)}</span>
+      <span class="avatar">${l.foto ? `<img src="${escHtml(l.foto)}" alt="">` : escHtml(initials(l.nome))}</span>
+      <span class="qse-ani-txt"><b>${escHtml(l.nomeCurto || l.nome)}</b><span>${ehHoje ? '🎉 Hoje · ' : ''}faz ${qseIdadeNoAno(l.rh.nascimento, ano)} anos${l.rh.uf ? ' · ' + escHtml(l.rh.uf) : ''}</span></span>
+    </button>`;
+  }).join('');
+  return `<div class="card qse-ani">
+    <div class="qse-ani-head">
+      <div class="card-title" style="margin:0"><i class="ti ti-cake"></i> Aniversariantes de ${QSE_MESES[mes]}</div>
+      <span class="qse-ani-n">${lista.length}</span>
+      <div style="flex:1"></div>
+      <button class="btn btn-sm" onclick="qseAniIr(-1)" aria-label="Mês anterior"><i class="ti ti-chevron-left"></i></button>
+      ${mes !== hoje.getMonth() ? `<button class="btn btn-sm" onclick="qseAniIr(0)">Este mês</button>` : ''}
+      <button class="btn btn-sm" onclick="qseAniIr(1)" aria-label="Próximo mês"><i class="ti ti-chevron-right"></i></button>
+    </div>
+    ${lista.length ? `<div class="qse-ani-lista">${itens}</div>` : '<div class="qse-vazio" style="margin-top:10px">Ninguém faz aniversário nesse mês.</div>'}
+    ${semData ? `<div class="rec-meta" style="margin-top:8px">${semData} gestor${semData > 1 ? 'es' : ''} sem data de nascimento no cadastro.</div>` : ''}
+  </div>`;
+}
+function qseAniIr(d) {
+  qseAniMes = d === 0 ? new Date().getMonth() : (qseAniMes + d + 12) % 12;
+  const box = r$('qseAniBox'); if (box) box.innerHTML = qseAniversariantesHtml(qseLinhasAdm());
+}
+
 // "Gestor Técnico" (candidatos.cargo) / "Técnico" (pessoas_rh) → "Técnico"
 function qseTipo(rh, cand) {
   const t = (rh && rh.tipo_gestor) || (cand && cand.cargo) || '';
@@ -103,6 +188,7 @@ function qseCartaoHtml({ nome, foto, rh, cand, dados, editavel }) {
     ['Unidade', [rh.estabelecimento, rh.uf].filter(Boolean).join(' · ')],
     ['Turma', cand.turma_nome],
     ['Na Perbras desde', desde ? new Date(desde + 'T00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : ''],
+    ['Aniversário', qseDiaMes(rh.nascimento)],
     ['Matrícula', rh.matricula],
   ].filter(f => f[1]);
   const semRH = !rh.tipo_gestor && !rh.nascimento && !cand.cargo;
@@ -316,6 +402,7 @@ function qseRenderAdm() {
       ${semLogin.length ? `<div class="psp-divider"></div><div class="psp-total"><div class="val">${semLogin.length}</div><div class="lbl">ainda sem login no portal</div></div>` : ''}
       ${tipos.map(t => `<div class="psp-divider"></div><div class="psp-total"><div class="val">${todas.filter(l => l.tipo === t).length}</div><div class="lbl">${escHtml(t)}</div></div>`).join('')}
     </div></div>
+    <div id="qseAniBox">${qseAniversariantesHtml(todas)}</div>
     <div id="qseAdmLista"></div>`;
   qseRenderAdmLista();
 }
@@ -457,7 +544,26 @@ function qseExportarCsv() {
   .qse-adm-meta { color: var(--text2); font-size: 12px; }
   .qse-adm-linha { display: flex; gap: 5px; align-items: flex-start; color: var(--text2); font-size: 12px; }
   .qse-adm-linha i { margin-top: 1px; color: var(--text3); }
-  .qse-semlogin { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--text2); background: var(--bg2); border-radius: 999px; padding: 2px 8px; }
+  .qse-niver { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 1rem; border-radius: var(--radius-lg, 12px); font-size: 13.5px; line-height: 1.5;
+    background: linear-gradient(120deg, rgba(188,255,72,0.28), rgba(46,215,237,0.16)); border: 0.5px solid rgba(188,255,72,0.5); color: var(--text); }
+  .qse-niver b { color: var(--green-text, #2a6200); }
+  .qse-niver-ico { font-size: 28px; flex-shrink: 0; }
+  .qse-ani { margin-bottom: 1rem; }
+  .qse-ani-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .qse-ani-head .card-title i { color: #e0679a; }
+  .qse-ani-n { font-size: 12px; font-weight: 700; background: var(--bg2); color: var(--text2); border-radius: 999px; padding: 1px 9px; }
+  .qse-ani-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+  .qse-ani-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius); border: 0.5px solid var(--border); background: var(--bg); text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+  .qse-ani-item:hover { border-color: var(--perbras-azul, #1A88FF); }
+  .qse-ani-item.passou { opacity: .6; }
+  .qse-ani-item.hoje { background: linear-gradient(120deg, rgba(188,255,72,0.28), rgba(46,215,237,0.16)); border-color: rgba(120,190,20,0.6); opacity: 1; }
+  .qse-ani-dia { display: flex; flex-direction: column; align-items: center; min-width: 34px; font-size: 10.5px; text-transform: uppercase; color: var(--text2); line-height: 1.1; }
+  .qse-ani-dia b { font-size: 18px; color: var(--text); }
+  .qse-ani-item .avatar { width: 34px; height: 34px; font-size: 12px; flex-shrink: 0; }
+  .qse-ani-txt { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+  .qse-ani-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qse-ani-txt span { font-size: 12px; color: var(--text2); }
+  .qse-semlogin {display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--text2); background: var(--bg2); border-radius: 999px; padding: 2px 8px; }
   .qse-ok { position: absolute; top: 10px; right: 10px; color: #3a8a00; font-size: 17px; }
   #mQseFicha .modal { max-width: 760px; }
   @media (max-width: 760px) {

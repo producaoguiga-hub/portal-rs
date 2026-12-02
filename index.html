@@ -2637,6 +2637,7 @@ async function init() {
     console.warn('"pessoas" não encontrada ainda, ou sem permissão.', e.message);
   }
   if (profile && profile.role === 'gestor') await carregarTrajetoria();
+  if (typeof qseAniversarioGestor === 'function') qseAniversarioGestor();   // parabéns no dia do aniversário (qse.js)
 
   // Trilha de conhecimento + auxílios (Minha Trajetória / Trilha & Auxílios)
   await carregarTrilhaAuxilios();
