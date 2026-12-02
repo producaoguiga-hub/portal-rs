@@ -438,12 +438,31 @@ function qseAbrirFicha(pid) {
   r$('qseFichaCorpo').innerHTML = qseCartaoHtml({ nome: l.nomeCurto || l.nome, foto: l.foto, rh: l.rh, cand: l.cand, dados: l.dados, editavel: false })
     + (l.dados.atualizado_em ? `<div class="rec-meta" style="margin-top:10px">Preenchido/atualizado pelo gestor em ${new Date(l.dados.atualizado_em).toLocaleDateString('pt-BR')}</div>` : '')
     + (l.temLogin ? '' : `<div class="qse-aviso" style="margin:12px 0 0;align-items:center"><i class="ti ti-lock"></i><div style="flex:1">${escHtml(l.nomeCurto || l.nome)} ainda não tem login no portal${l.email ? ' (' + escHtml(l.email) + ')' : ' e não tem e-mail no cadastro'}.</div>
-        ${l.email ? `<button class="btn btn-primary btn-sm" id="qseBtnLogin" onclick="qseCriarLogin('${l.pid}')"><i class="ti ti-user-plus"></i> Criar login</button>` : ''}</div>`);
+        ${l.email ? `<button class="btn btn-primary btn-sm" id="qseBtnLogin" onclick="qseCriarLogin('${l.pid}')"><i class="ti ti-user-plus"></i> Criar login</button>` : ''}</div>
+      ${l.email ? '' : `<div class="qse-ed" style="margin-top:10px">
+        <input type="email" id="qseEmailNovo" placeholder="E-mail — ex.: nome.sobrenome@perbras.com.br" aria-label="E-mail" onkeydown="if(event.key==='Enter')qseSalvarEmailECriar('${l.pid}')">
+        <button class="btn btn-primary btn-sm" id="qseBtnLogin" style="flex-shrink:0" onclick="qseSalvarEmailECriar('${l.pid}')"><i class="ti ti-user-plus"></i> Salvar e-mail e criar login</button></div>`}`);
   r$('mQseFicha').classList.add('open');
 }
 
 // Cria o login com a senha padrão (mesma função do PDI/Monitoria). O nome do
 // perfil é o nome do cadastro, então o banco liga o login a essa pessoa sozinho.
+// Quem não tem e-mail no cadastro: o RH digita aqui, grava em "pessoas" e já cria o login.
+async function qseSalvarEmailECriar(pid) {
+  const inp = r$('qseEmailNovo'); const email = (inp && inp.value || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast('Digite um e-mail válido.', true); if (inp) inp.focus(); return; }
+  const btn = r$('qseBtnLogin'); if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2"></i> Salvando...'; }
+  try {
+    await dbUpdate('pessoas', pid, { email });
+    const pe = pessoas.find(p => p.id === pid); if (pe) pe.email = email;
+  } catch (e) {
+    toast('Não deu pra salvar o e-mail: ' + e.message, true);
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-user-plus"></i> Salvar e-mail e criar login'; }
+    return;
+  }
+  await qseCriarLogin(pid);
+}
+
 async function qseCriarLogin(pid) {
   const l = qseLinhasAdm().find(x => x.pid === pid); if (!l || !l.email) return;
   const btn = r$('qseBtnLogin'); if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2"></i> Criando...'; }
