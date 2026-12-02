@@ -149,7 +149,7 @@ async function qseAbrir() {
   const pid = profile.pessoa_id;
   const [rh, cand, dados] = await Promise.all([
     qseJson(`${SUPA_URL}/pessoas_rh?pessoa_id=eq.${pid}&select=${QSE_RH_COLS}&limit=1`).then(x => x[0] || null).catch(() => null),
-    qseJson(`${SUPA_URL}/candidatos?pessoa_id=eq.${pid}&select=cargo,geracao,turma_nome,dt_contr&limit=1`).then(x => x[0] || null).catch(() => null),
+    qseJson(`${SUPA_URL}/candidatos?pessoa_id=eq.${pid}&select=cargo,geracao,turma_nome,dt_contr,foto_url&limit=1`).then(x => x[0] || null).catch(() => null),
     qseJson(`${SUPA_URL}/quem_sou_eu?pessoa_id=eq.${pid}&select=*&limit=1`).then(x => { qseOk = true; return x[0] || null; }).catch(() => { qseOk = false; return null; }),
   ]);
   qseMeu = { rh, cand, dados: dados || qseVazio() };
@@ -162,7 +162,7 @@ function qseRender() {
   const pessoa = (typeof pessoas !== 'undefined' && pessoas.find(p => p.id === profile.pessoa_id)) || {};
   el.innerHTML = qseCartaoHtml({
     nome: (profile && profile.gestor_nome) || pessoa.nome,
-    foto: profile && profile.foto_url,
+    foto: (profile && profile.foto_url) || (qseMeu.cand && qseMeu.cand.foto_url) || pessoa.foto_url,
     rh: qseMeu.rh, cand: qseMeu.cand, dados: qseMeu.dados,
     editavel: true,
   });
@@ -318,7 +318,7 @@ async function qseAbrirAdm() {
     const [rh, dados, cand] = await Promise.all([
       qseJson(`${SUPA_URL}/pessoas_rh?select=${QSE_RH_COLS}`),
       qseJson(`${SUPA_URL}/quem_sou_eu?select=*`),
-      qseJson(`${SUPA_URL}/candidatos?pessoa_id=not.is.null&select=pessoa_id,cargo,geracao,turma_nome,dt_contr`).catch(() => []),
+      qseJson(`${SUPA_URL}/candidatos?pessoa_id=not.is.null&select=pessoa_id,cargo,geracao,turma_nome,dt_contr,foto_url`).catch(() => []),
     ]);
     qseAdm = {
       rh: Object.fromEntries(rh.map(x => [x.pessoa_id, x])),
@@ -332,12 +332,53 @@ async function qseAbrirAdm() {
     return;
   }
   qseRenderAdm();
+  const n = await qseVincularAdmitidos();
+  if (n) { toast(`${n} cadastro${n > 1 ? 's' : ''} de Admitidos ligado${n > 1 ? 's' : ''} ao gestor automaticamente.`); qseAbrirAdm(); }
+}
+
+// ------------------------------------------------------------
+// Admitidos (candidatos) ↔ cadastro do gestor (pessoas)
+// O registro de Admitidos fica numa tabela à parte; ele só "conversa" com o
+// resto do portal (turma, foto, canal de entrada) quando está ligado à pessoa.
+// Liga sozinho quando o nome completo é o mesmo (sem acento/maiúscula) e o
+// par é único dos dois lados; o que for ambíguo continua no vínculo manual.
+// ------------------------------------------------------------
+const qseNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/ +/g, ' ').trim();
+let qseVinculando = false;
+async function qseVincularAdmitidos() {
+  if (qseVinculando || !profile || profile.role !== 'admin' || typeof candidatos === 'undefined' || !candidatos.length || !pessoas.length) return 0;
+  qseVinculando = true;
+  try {
+    let rh = qseAdm ? Object.values(qseAdm.rh) : null;
+    if (!rh) rh = await qseJson(`${SUPA_URL}/pessoas_rh?select=pessoa_id,nome_completo`).catch(() => []);
+    const porNome = {};
+    const add = (nome, pid) => { const k = qseNorm(nome); if (!k || !pid) return; (porNome[k] = porNome[k] || new Set()).add(pid); };
+    pessoas.forEach(p => add(p.nome, p.id));
+    rh.forEach(r => add(r.nome_completo, r.pessoa_id));
+    const jaLigadas = new Set(candidatos.filter(c => c.pessoa_id).map(c => c.pessoa_id));
+    const soltos = candidatos.filter(c => !c.pessoa_id);
+    const nomesSoltos = {}; soltos.forEach(c => { const k = qseNorm(c.nome); nomesSoltos[k] = (nomesSoltos[k] || 0) + 1; });
+    let n = 0;
+    for (const c of soltos) {
+      const k = qseNorm(c.nome), alvo = porNome[k];
+      if (!alvo || alvo.size !== 1 || nomesSoltos[k] !== 1) continue;
+      const pid = [...alvo][0];
+      if (jaLigadas.has(pid)) continue;
+      await dbUpdate('candidatos', c.id, { pessoa_id: pid });
+      c.pessoa_id = pid; jaLigadas.add(pid); n++;
+      const pe = pessoas.find(p => p.id === pid);
+      if (pe && !pe.foto_url && c.foto_url) { try { await dbUpdate('pessoas', pid, { foto_url: c.foto_url }); pe.foto_url = c.foto_url; } catch (e) {} }
+    }
+    return n;
+  } catch (e) { console.warn('Vínculo automático de Admitidos:', e.message); return 0; }
+  finally { qseVinculando = false; }
 }
 
 function qseFotoDe(pid) {
   const gp = typeof gestorProfiles === 'object' ? Object.values(gestorProfiles).find(p => p.pessoa_id === pid) : null;
   const pe = (typeof pessoas !== 'undefined' && pessoas.find(p => p.id === pid)) || {};
-  return (gp && gp.foto_url) || pe.foto_url || '';
+  const cd = qseAdm && qseAdm.cand[pid];
+  return (gp && gp.foto_url) || pe.foto_url || (cd && cd.foto_url) || '';
 }
 
 function qseLinhasAdm() {

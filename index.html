@@ -3292,6 +3292,7 @@ async function salvarCandidato() {
     else { await dbInsert('candidatos',data); await recMarcarContratado(); toast('Candidato cadastrado!'); }
     fecharModal('mCand'); editId=null;
     candidatos=await dbGet('candidatos'); populateSels(); renderAll();
+    if (typeof qseVincularAdmitidos === 'function' && await qseVincularAdmitidos()) toast('Ligado ao cadastro do gestor no portal.');
   } catch(e){ toast('Erro: '+e.message,true); }
 }
 
