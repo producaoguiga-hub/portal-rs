@@ -714,22 +714,17 @@ async function eadCertificado(cid, pid, btn) {
 
 // ============================================================
 // Ligação com a Trilha: etapa com curso no portal abre o curso; etapas de
-// "Cursos EAD" sem curso ainda não aceitam conclusão manual com anexo.
+// "Cursos EAD" sem curso no portal (feitos na plataforma externa) concluem
+// pelo modal normal, com o certificado obrigatório (abrirConcluirEtapa).
 // ============================================================
 function eadInterceptaEtapa(etapaId) {
   const c = eadCursoDaEtapa(etapaId);
   if (c) { eadAbrirCurso(c.id); return true; }
-  const e = trilhaEtapas.find(x => x.id === etapaId);
-  const jaFeita = trilhaProg.some(p => p.pessoa_id === eadPid() && p.etapa_id === etapaId);
-  if (e && e.categoria === 'Cursos EAD' && !jaFeita) {
-    toast('Esse curso vai ser feito aqui no portal, no menu Cursos EAD. Se você já fez na plataforma antiga, fale com o RH.');
-    return true;
-  }
   return false;
 }
 function eadRotuloProximo(e) {
   if (eadCursoDaEtapa(e.id)) return '<i class="ti ti-player-play"></i> Fazer o curso';
-  if (e.categoria === 'Cursos EAD') return '<i class="ti ti-info-circle"></i> Como concluir';
+  if (e.categoria === 'Cursos EAD') return '<i class="ti ti-certificate"></i> Já fiz — anexar o certificado';
   return '<i class="ti ti-check"></i> Já fiz — marcar como concluída';
 }
 

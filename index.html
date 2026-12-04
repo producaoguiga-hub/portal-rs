@@ -2176,7 +2176,7 @@
     <div id="ecInfo" style="font-size:12.5px;color:var(--text2);line-height:1.6;margin:-0.5rem 0 1rem"></div>
     <div class="form-grid" style="grid-template-columns:1fr">
       <div class="fg"><label>Quando você concluiu?</label><input id="ecData" type="date"></div>
-      <div class="fg"><label>Foto ou PDF <span style="font-weight:400;color:var(--text3)">(da atividade, do certificado… opcional)</span></label><input id="ecFoto" type="file" accept="image/*,.pdf,application/pdf" onchange="ecPreview(this)"><img id="ecFotoPrev" style="display:none;max-height:180px;border-radius:6px;margin-top:8px"><a id="ecPdfPrev" class="tr-pdf-link" target="_blank" rel="noopener" style="display:none"><i class="ti ti-file-type-pdf"></i> <span></span></a></div>
+      <div class="fg"><label id="ecFotoLabel">Foto ou PDF <span style="font-weight:400;color:var(--text3)">(da atividade, do certificado… opcional)</span></label><input id="ecFoto" type="file" accept="image/*,.pdf,application/pdf" onchange="ecPreview(this)"><img id="ecFotoPrev" style="display:none;max-height:180px;border-radius:6px;margin-top:8px"><a id="ecPdfPrev" class="tr-pdf-link" target="_blank" rel="noopener" style="display:none"><i class="ti ti-file-type-pdf"></i> <span></span></a></div>
       <div class="fg"><label>Comentário <span style="font-weight:400;color:var(--text3)">(o que você aprendeu — opcional)</span></label><textarea id="ecComent"></textarea></div>
     </div>
     <div class="modal-footer">
@@ -7303,6 +7303,7 @@ async function renderTrilhaGestor() {
   renderAuxiliosGestor();
 }
 
+let ecPedeCertificado = false;
 function abrirConcluirEtapa(etapaId) {
   if (typeof eadInterceptaEtapa === 'function' && eadInterceptaEtapa(etapaId)) return;
   const e = trilhaEtapas.find(x => x.id === etapaId); if (!e) return;
@@ -7319,6 +7320,11 @@ function abrirConcluirEtapa(etapaId) {
     if (trAnexoEhImagem(p.foto_url)) { prev.src = p.foto_url; prev.style.display = ''; }
     else { pdf.href = p.foto_url; pdf.querySelector('span').textContent = 'Ver o arquivo anexado'; pdf.style.display = ''; }
   }
+  // Curso EAD feito fora do portal: o certificado é obrigatório.
+  ecPedeCertificado = e.categoria === 'Cursos EAD';
+  r$('ecFotoLabel').innerHTML = ecPedeCertificado
+    ? 'Certificado do curso <span style="font-weight:400;color:var(--text3)">(foto ou PDF — obrigatório)</span>'
+    : 'Foto ou PDF <span style="font-weight:400;color:var(--text3)">(da atividade, do certificado… opcional)</span>';
   r$('ecBtnDesfazer').style.display = p ? '' : 'none';
   r$('ecBtnSalvar').innerHTML = p ? '<i class="ti ti-check"></i> Salvar' : '<i class="ti ti-check"></i> Concluir etapa';
   r$('mEtapaConcluir').classList.add('open');
@@ -7333,9 +7339,11 @@ function ecPreview(input) {
 }
 
 async function salvarEtapaConcluida() {
+  const file = r$('ecFoto').files[0];
+  const jaTemAnexo = ecProgId && (trilhaProg.find(x => x.id === ecProgId) || {}).foto_url;
+  if (ecPedeCertificado && !file && !jaTemAnexo) { toast('Anexe o certificado do curso (foto ou PDF) pra concluir.', true); return; }
   const btn = r$('ecBtnSalvar'); btn.disabled = true;
   try {
-    const file = r$('ecFoto').files[0];
     const dados = { pessoa_id: profile.pessoa_id, etapa_id: ecEtapaId, concluido_em: r$('ecData').value || hojeISO(), comentario: r$('ecComent').value.trim() || null };
     if (file) dados.foto_url = await uploadFotoMarco(file);
     const nivelAntes = trilhaResumo(profile.pessoa_id).nivel.nome;
