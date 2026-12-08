@@ -387,6 +387,22 @@
   .rec-req-box { background: var(--bg2); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 1rem; }
   .rec-req-box .lbl { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
   .rec-andamento { border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 1rem; }
+  .rec-ns-motivos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+  .rec-ns-motivos label { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; font-weight: 400; color: var(--text); cursor: pointer; line-height: 1.35; }
+  .rec-ns-motivos input { margin-top: 2px; flex-shrink: 0; }
+  @media (max-width: 560px) { .rec-ns-motivos { grid-template-columns: 1fr; } }
+  .rec-ja { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; background: var(--bg2); color: var(--text2); }
+  .rec-ja.ns { background: var(--red-bg); color: var(--red-text); }
+  .rec-st-motivo { font-size: 11px; color: var(--red-text); margin-top: 4px; max-width: 170px; line-height: 1.3; }
+  .rec-alerta { border-radius: var(--radius-md, 10px); padding: 10px 12px; margin-top: 12px; font-size: 13px; line-height: 1.5; background: var(--red-bg); color: var(--red-text); }
+  .rec-alerta.neutro { background: var(--bg2); color: var(--text); }
+  .rec-alerta b { font-weight: 600; }
+  .rec-alerta .rec-alerta-it { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid rgba(0,0,0,.08); cursor: pointer; }
+  .rec-alerta .rec-alerta-it:first-of-type { border-top: 0; }
+  .rec-hist { list-style: none; margin: 0; padding: 0; }
+  .rec-hist li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; }
+  .rec-hist li:last-child { border-bottom: 0; }
+  .rec-hist .q { color: var(--text3); font-size: 12px; white-space: nowrap; min-width: 92px; }
   .rec-sec { margin-top: 1rem; }
   .rec-sec h4 { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; padding-bottom: 6px; border-bottom: 0.5px solid var(--border); margin-bottom: 8px; }
   .rec-qa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
@@ -1851,6 +1867,27 @@
         <button class="btn" onclick="fecharModal('mRecEnt')">Cancelar</button>
         <button class="btn btn-primary" onclick="recConfirmarEnt(false)"><i class="ti ti-calendar-check"></i> Mover para Entrevista</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: MOTIVO DO "NÃO SEGUIU" -->
+<div class="modal-overlay" id="mRecNs">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-title">Por que não seguiu?</div>
+    <p class="rec-meta" style="margin:-4px 0 14px"><b id="recNsNome"></b> vai para "Não seguiu". O motivo fica guardado no histórico, e se a pessoa se candidatar de novo o portal avisa.</p>
+    <div class="fg"><label>Motivos <span style="font-weight:400;color:var(--text3)">(marque um ou mais)</span></label><div id="recNsMotivos" class="rec-ns-motivos"></div></div>
+    <div class="fg" style="margin-top:10px"><label for="recNsObs">Observação <span style="font-weight:400;color:var(--text3)" id="recNsObsDica">(opcional)</span></label><textarea id="recNsObs" placeholder="Ex.: não aceitou ir pra Macaé; pediu R$ 9 mil; chegou 40 min atrasado..."></textarea></div>
+    <div class="fg" style="margin-top:10px"><label>Pode ser chamado em outro processo?</label>
+      <div class="qf-row" id="recNsVolta">
+        <button class="qf-btn" data-v="sim" onclick="recNsVolta('sim')">Sim</button>
+        <button class="qf-btn" data-v="talvez" onclick="recNsVolta('talvez')">Talvez, com cuidado</button>
+        <button class="qf-btn" data-v="nao" onclick="recNsVolta('nao')">Não chamar de novo</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="recNsCancelar()">Cancelar</button>
+      <button class="btn btn-danger" id="recNsBtn" onclick="recNsConfirmar()"><i class="ti ti-user-x"></i> Mover para Não seguiu</button>
     </div>
   </div>
 </div>
@@ -3454,13 +3491,13 @@ function recTabelaHtml(rows) {
       const p = recPerfil(r);
       return `<tr class="rec-row${recSel.has(r.id) ? ' rec-sel' : ''}" onclick="abrirRec('${r.id}')">
         <td class="rec-ck" onclick="event.stopPropagation()"><input type="checkbox" ${recSel.has(r.id) ? 'checked' : ''} onchange="recMarcarVarios(['${r.id}'], this.checked)" aria-label="Selecionar ${escHtml(r.nome)}"></td>
-        <td><div class="rec-nome">${r.status === 'novo' ? '<span class="rec-novo" title="Ainda não triado"></span>' : ''}${escHtml(r.nome)}${recWa(r) ? `<a class="rec-wa" href="${recWa(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Chamar no WhatsApp: ${escHtml(r.telefone)}" aria-label="Chamar ${escHtml(r.nome)} no WhatsApp"><i class="ti ti-brand-whatsapp"></i></a>` : ''}</div><div class="rec-meta">${escHtml(recLocal(r) || '—')}</div></td>
+        <td><div class="rec-nome">${r.status === 'novo' ? '<span class="rec-novo" title="Ainda não triado"></span>' : ''}${escHtml(r.nome)}${recSeloAnterior(r)}${recWa(r) ? `<a class="rec-wa" href="${recWa(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Chamar no WhatsApp: ${escHtml(r.telefone)}" aria-label="Chamar ${escHtml(r.nome)} no WhatsApp"><i class="ti ti-brand-whatsapp"></i></a>` : ''}</div><div class="rec-meta">${escHtml(recLocal(r) || '—')}</div></td>
         <td><div style="display:flex;align-items:center;gap:6px"><span class="badge ${p === 'adm' ? 'b-p' : p === 'tec' ? 'b-b' : 'b-n'}">${p === 'fora' ? 'Fora do perfil' : (p === 'adm' ? 'Administrativo' : 'Técnico')}</span>${r.disc ? `<span class="disc disc-${r.disc}" title="Teste de perfil: ${DISC_NOME[r.disc] || r.disc}">${r.disc}</span>` : ''}</div>${recTestePendente(r) ? '<div class="rec-teste-pend" title="Ainda não fez o teste de perfil (etapa 2)"><i class="ti ti-hourglass"></i> teste pendente</div>' : ''}</td>
         <td style="min-width:180px;max-width:260px"><div>${escHtml(r.curso || '—')}</div><div class="rec-meta rec-clamp" title="${escHtml(r.universidade || '')}">${escHtml(r.universidade || '')}${r.tipo_univ ? ' · ' + escHtml(r.tipo_univ) : ''}</div></td>
         <td><div class="rec-reqs">${recCriterios(r).map(recChip).join('')}</div></td>
         <td style="min-width:90px;max-width:170px"><div class="rec-clamp" title="${escHtml(r.pretensao || '')}">${escHtml(r.pretensao || '—')}</div></td>
         <td style="white-space:nowrap">${recDaPlanilha(r) ? '<span class="rec-meta" title="Importado da planilha do Forms">Planilha</span>' : (() => { const d = new Date(r.created_at); return `<div title="Preenchido em ${recDataHora(r.created_at)}">${d.toLocaleDateString('pt-BR')}</div><div class="rec-meta">às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>`; })()}</td>
-        <td onclick="event.stopPropagation()"><select class="rec-st-sel" onchange="recMudarEtapa('${r.id}', this.value)" aria-label="Etapa de ${escHtml(r.nome)}">${REC_ST.map(s => `<option value="${s[0]}"${s[0] === r.status ? ' selected' : ''}>${s[1]}</option>`).join('')}</select>${r.status === 'entrevista' ? `<div class="rec-ent-data${r.entrevista_em ? '' : ' sem'}" onclick="recPedirDataEnt('${r.id}')" title="Mudar a data da entrevista"><i class="ti ti-calendar-event"></i> ${r.entrevista_em ? recDiaHora(r.entrevista_em) : 'sem data'}</div>` : ''}</td>
+        <td onclick="event.stopPropagation()"><select class="rec-st-sel" onchange="recMudarEtapa('${r.id}', this.value)" aria-label="Etapa de ${escHtml(r.nome)}">${REC_ST.map(s => `<option value="${s[0]}"${s[0] === r.status ? ' selected' : ''}>${s[1]}</option>`).join('')}</select>${r.status === 'entrevista' ? `<div class="rec-ent-data${r.entrevista_em ? '' : ' sem'}" onclick="recPedirDataEnt('${r.id}')" title="Mudar a data da entrevista"><i class="ti ti-calendar-event"></i> ${r.entrevista_em ? recDiaHora(r.entrevista_em) : 'sem data'}</div>` : ''}${r.status === 'reprovado' && recUltimoNs(r) ? `<div class="rec-st-motivo rec-clamp" title="${escHtml(recNsResumo(recUltimoNs(r)))}">${escHtml((recUltimoNs(r).motivos || []).join(', '))}</div>` : ''}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
@@ -3548,8 +3585,8 @@ async function recConfirmarEnt(semData) {
   if (!semData && !v) { toast('Escolha a data e a hora, ou clique em "Mover sem data".', true); return; }
   const dados = { status: 'entrevista', entrevista_em: semData ? null : new Date(v).toISOString(), atualizado_em: new Date().toISOString() };
   try {
-    await dbUpdate('recrutamento', id, dados);
-    const r = recs.find(x => x.id === id); if (r) Object.assign(r, dados);
+    const r = recs.find(x => x.id === id); if (!r) return;
+    await recGravar(r, dados);
     if (!semData) recUltimaEnt = v;
     recEntPendente = null;
     fecharModal('mRecEnt');
@@ -3660,12 +3697,145 @@ async function recBaixarCurriculos(ids, btn) {
 async function recMudarEtapa(id, status) {
   const atual = recs.find(x => x.id === id);
   if (status === 'entrevista' && atual && atual.status !== 'entrevista') { recPedirDataEnt(id); return; }
+  if (status === 'reprovado' && atual && atual.status !== 'reprovado') { recPedirMotivo(id); return; }
   try {
-    await dbUpdate('recrutamento', id, { status, atualizado_em: new Date().toISOString() });
-    const r = recs.find(x => x.id === id); if (r) r.status = status;
+    await recGravar(atual, { status, atualizado_em: new Date().toISOString() });
     toast('Etapa: ' + recStInfo(status)[1]);
     renderRecrutamento();
   } catch (e) { toast('Erro: ' + e.message, true); renderRecrutamento(); }
+}
+
+// ---------- Histórico do candidato e motivo do "Não seguiu" ----------
+// Cada mudança de etapa vira um item em recrutamento.historico (jsonb):
+// { em, de, para, por, motivos?, obs?, volta? }. volta = sim / talvez / nao.
+const REC_MOTIVOS = [
+  'Não compareceu / sumiu', 'Desistiu do processo', 'Aceitou outra proposta', 'Pretensão salarial acima',
+  'Não aceita mudança de cidade', 'Formação não atende', 'Sem CNH B', 'Perfil não aderente à vaga',
+  'Comunicação / postura na entrevista', 'Pouca experiência', 'Reprovado na avaliação psicológica', 'Reprovado no exame admissional',
+  'Gestão não aprovou', 'Outro',
+];
+const REC_VOLTA = { sim: 'pode ser chamado de novo', talvez: 'chamar de novo só com cuidado', nao: 'não chamar de novo' };
+const recHist = r => Array.isArray(r && r.historico) ? r.historico : [];
+const recUltimoNs = r => [...recHist(r)].reverse().find(h => h.para === 'reprovado') || null;
+let recHistOk = true, recNsPendente = null, recNsVoltaSel = '';
+
+// Grava a mudança e, se a etapa mudou, acrescenta o item no histórico.
+async function recGravar(r, dados, extra) {
+  const mudou = dados.status && dados.status !== r.status;
+  const ev = mudou ? { em: new Date().toISOString(), de: r.status, para: dados.status, por: (profile && profile.gestor_nome) || '', ...(extra || {}) } : null;
+  const hist = ev ? [...recHist(r), ev] : null;
+  if (hist && recHistOk) {
+    try { await dbUpdate('recrutamento', r.id, { ...dados, historico: hist }); Object.assign(r, dados, { historico: hist }); return; }
+    catch (e) { if (!/historico/i.test(e.message)) throw e; recHistOk = false; toast('Falta rodar o recrutamento_historico.sql no Supabase: o motivo ficou só nas anotações.', true); }
+  }
+  await dbUpdate('recrutamento', r.id, dados);
+  Object.assign(r, dados);
+}
+
+// Mesma pessoa em outra candidatura: e-mail, celular (últimos 9 dígitos) ou nome completo.
+let recIdxCache = null, recIdxBase = null;
+const recNomeChave = n => (n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/ +/g, ' ').trim();
+function recChaves(r) {
+  const k = [];
+  if (r.email && r.email.includes('@')) k.push('e:' + r.email.trim().toLowerCase());
+  const tel = (r.telefone || '').replace(/\D/g, '');
+  if (tel.length >= 8) k.push('t:' + tel.slice(-9));
+  const nome = recNomeChave(r.nome);
+  if (nome.split(' ').length >= 2) k.push('n:' + nome);
+  return k;
+}
+function recOutrasDaPessoa(r) {
+  if (recIdxBase !== recs || !recIdxCache || recIdxCache.n !== recs.length) {
+    const m = new Map();
+    recs.forEach(x => recChaves(x).forEach(k => { if (!m.has(k)) m.set(k, []); m.get(k).push(x); }));
+    recIdxCache = { m, n: recs.length }; recIdxBase = recs;
+  }
+  const achou = new Set();
+  recChaves(r).forEach(k => (recIdxCache.m.get(k) || []).forEach(x => { if (x.id !== r.id) achou.add(x); }));
+  return [...achou].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+// Selo na lista: já não seguiu antes / já se candidatou antes.
+function recSeloAnterior(r) {
+  const outras = recOutrasDaPessoa(r); if (!outras.length) return '';
+  const ns = outras.find(x => x.status === 'reprovado');
+  if (ns) {
+    const h = recUltimoNs(ns);
+    const tip = 'Já não seguiu em outra candidatura' + (h ? ` (${new Date(h.em).toLocaleDateString('pt-BR')}): ${(h.motivos || []).join(', ')}${h.volta ? ' · ' + REC_VOLTA[h.volta] : ''}` : '');
+    return `<span class="rec-ja ns" title="${escHtml(tip)}"><i class="ti ti-alert-triangle"></i>${h && h.volta === 'nao' ? 'não chamar' : 'não seguiu antes'}</span>`;
+  }
+  return `<span class="rec-ja" title="${outras.length} outra${outras.length > 1 ? 's' : ''} candidatura${outras.length > 1 ? 's' : ''} desta pessoa"><i class="ti ti-history"></i>já se candidatou</span>`;
+}
+const recNsResumo = h => h ? [(h.motivos || []).join(', '), h.obs].filter(Boolean).join(' — ') : '';
+
+function recPedirMotivo(id, extras) {
+  const r = recs.find(x => x.id === id); if (!r) return;
+  recNsPendente = { id, extras: extras || null };
+  r$('recNsNome').textContent = r.nome;
+  r$('recNsMotivos').innerHTML = REC_MOTIVOS.map((m, i) => `<label><input type="checkbox" value="${escHtml(m)}" id="recNsM${i}"${m === 'Outro' ? ' onchange="recNsOutro()"' : ''}> ${escHtml(m)}</label>`).join('');
+  r$('recNsObs').value = '';
+  recNsOutro();
+  recNsVolta('');
+  r$('mRecNs').classList.add('open');
+}
+function recNsOutro() {
+  const outro = [...r$('recNsMotivos').querySelectorAll('input')].some(i => i.checked && i.value === 'Outro');
+  r$('recNsObsDica').textContent = outro ? '(conte qual foi o motivo)' : '(opcional)';
+}
+function recNsVolta(v) {
+  recNsVoltaSel = v;
+  r$('recNsVolta').querySelectorAll('.qf-btn').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+}
+function recNsCancelar() {
+  recNsPendente = null;
+  fecharModal('mRecNs');
+  renderRecrutamento();   // volta o seletor da lista pra etapa de antes
+  if (viewRecId && r$('mRec').classList.contains('open')) { const r = recs.find(x => x.id === viewRecId); if (r) r$('recStatus').value = r.status; }
+}
+async function recNsConfirmar() {
+  const p = recNsPendente; if (!p) return;
+  const r = recs.find(x => x.id === p.id); if (!r) return;
+  const motivos = [...r$('recNsMotivos').querySelectorAll('input:checked')].map(i => i.value);
+  const obs = r$('recNsObs').value.trim();
+  if (!motivos.length) { toast('Marque pelo menos um motivo.', true); return; }
+  if (motivos.includes('Outro') && !obs) { toast('Escreva qual foi o motivo na observação.', true); r$('recNsObs').focus(); return; }
+  if (!recNsVoltaSel) { toast('Diga se a pessoa pode ser chamada em outro processo.', true); return; }
+  // Também deixa uma linha nas anotações do RH (aparece mesmo sem o histórico).
+  const linha = `Não seguiu (${new Date().toLocaleDateString('pt-BR')}): ${motivos.join(', ')}${obs ? ' — ' + obs : ''}. ${REC_VOLTA[recNsVoltaSel][0].toUpperCase() + REC_VOLTA[recNsVoltaSel].slice(1)}.`;
+  const base = p.extras ? p.extras : { entrevista_em: r.entrevista_em, notas_rh: r.notas_rh };
+  const dados = { ...base, status: 'reprovado', notas_rh: [base.notas_rh, linha].filter(Boolean).join('\n'), atualizado_em: new Date().toISOString() };
+  const btn = r$('recNsBtn'); btn.disabled = true;
+  try {
+    await recGravar(r, dados, { motivos, obs: obs || null, volta: recNsVoltaSel });
+    recNsPendente = null;
+    fecharModal('mRecNs');
+    toast('Movido para Não seguiu. Motivo guardado no histórico.');
+    renderRecrutamento();
+    if (viewRecId === r.id && r$('mRec').classList.contains('open')) abrirRec(r.id);
+  } catch (e) { toast('Erro: ' + e.message, true); }
+  btn.disabled = false;
+}
+
+// Na ficha: aviso de candidaturas anteriores + linha do tempo das etapas.
+function recHistoricoHtml(r) {
+  const outras = recOutrasDaPessoa(r);
+  const nsAqui = r.status === 'reprovado' ? recUltimoNs(r) : null;
+  let html = '';
+  if (nsAqui) html += `<div class="rec-alerta"><b><i class="ti ti-user-x"></i> Não seguiu em ${new Date(nsAqui.em).toLocaleDateString('pt-BR')}</b>${nsAqui.por ? ` · por ${escHtml(nsAqui.por)}` : ''}<br>${escHtml(recNsResumo(nsAqui))}${nsAqui.volta ? `<br><b>${escHtml(REC_VOLTA[nsAqui.volta][0].toUpperCase() + REC_VOLTA[nsAqui.volta].slice(1))}</b>` : ''}</div>`;
+  if (outras.length) {
+    const algumNs = outras.some(x => x.status === 'reprovado');
+    html += `<div class="rec-alerta${algumNs ? '' : ' neutro'}"><b><i class="ti ti-history"></i> ${algumNs ? 'Atenção: essa pessoa já participou e não seguiu' : 'Essa pessoa já se candidatou antes'}</b>`
+      + outras.map(x => {
+        const h = x.status === 'reprovado' ? recUltimoNs(x) : null;
+        const quando = recDaPlanilha(x) ? 'planilha do Forms' : 'candidatura de ' + new Date(x.created_at).toLocaleDateString('pt-BR');
+        return `<div class="rec-alerta-it" onclick="abrirRec('${x.id}')" title="Abrir essa candidatura">${escHtml(quando)} · <b>${escHtml(recStInfo(x.status)[1])}</b>${h ? ' — ' + escHtml(recNsResumo(h)) + (h.volta ? ` · <b>${escHtml(REC_VOLTA[h.volta])}</b>` : '') : ''}</div>`;
+      }).join('') + '</div>';
+  }
+  const hist = recHist(r);
+  if (hist.length) html += `<div class="rec-sec"><h4>Histórico</h4><ul class="rec-hist">${[...hist].reverse().map(h => {
+    const d = new Date(h.em);
+    return `<li><span class="q">${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><div>${escHtml(recStInfo(h.de)[1])} → <b>${escHtml(recStInfo(h.para)[1])}</b>${h.por ? ` <span class="rec-meta">· ${escHtml(h.por)}</span>` : ''}${h.para === 'reprovado' ? `<div class="rec-meta">${escHtml(recNsResumo(h))}${h.volta ? ' · ' + escHtml(REC_VOLTA[h.volta]) : ''}</div>` : ''}</div></li>`;
+  }).join('')}</ul></div>`;
+  return html;
 }
 
 // Resultado do teste de perfil (DISC) feito no questionário.
@@ -3747,6 +3917,7 @@ function abrirRec(id) {
   r$('recBtnAdmitido').style.display = (r.status === 'aprovado' || r.status === 'contratado') ? '' : 'none';
 
   r$('recRespostas').innerHTML = `
+    ${recHistoricoHtml(r)}
     ${recDiscHtml(r)}
     <div class="rec-sec"><h4>Vida pessoal</h4>${recQA([
       ['Data de nascimento', r.data_nascimento ? fmt(r.data_nascimento) : null], ['Idade informada (planilha)', r.data_nascimento ? null : r.idade_informada], ['Naturalidade', r.naturalidade],
@@ -3779,9 +3950,9 @@ async function recSalvar() {
     atualizado_em: new Date().toISOString(),
   };
   if (dados.entrevista_em && (dados.status === 'novo' || dados.status === 'triagem')) dados.status = 'entrevista';
+  if (dados.status === 'reprovado' && r.status !== 'reprovado') { recPedirMotivo(r.id, { entrevista_em: dados.entrevista_em, notas_rh: dados.notas_rh }); return; }
   try {
-    await dbUpdate('recrutamento', r.id, dados);
-    Object.assign(r, dados);
+    await recGravar(r, dados);
     toast('Candidatura atualizada!');
     renderRecrutamento();
     abrirRec(r.id);
@@ -3838,8 +4009,8 @@ async function recMarcarContratado() {
   const id = recPendenteContratado; recPendenteContratado = null;
   if (!id) return;
   try {
-    await dbUpdate('recrutamento', id, { status: 'contratado', atualizado_em: new Date().toISOString() });
-    const r = recs.find(x => x.id === id); if (r) r.status = 'contratado';
+    const r = recs.find(x => x.id === id); if (!r) return;
+    await recGravar(r, { status: 'contratado', atualizado_em: new Date().toISOString() });
     renderRecrutamento();
   } catch (e) { console.warn('Não marcou a candidatura como contratada:', e.message); }
 }
