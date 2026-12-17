@@ -1896,6 +1896,10 @@
   <div class="modal" style="max-width:720px">
     <div class="modal-title">Descritivo para a gestão</div>
     <p class="rec-meta" style="margin:-4px 0 12px"><span id="recDescQtd"></span>. O texto sai das respostas do questionário e das suas anotações; revise e ajuste à vontade antes de mandar. Os asteriscos viram <b>negrito</b> no WhatsApp.</p>
+    <div class="qf-row" id="recDescModo" style="margin-bottom:10px">
+      <button class="qf-btn" data-m="resumo" onclick="recDescMudarModo('resumo')">Resumido</button>
+      <button class="qf-btn" data-m="completo" onclick="recDescMudarModo('completo')">Completo</button>
+    </div>
     <textarea id="recDescTxt" class="rec-desc-txt" spellcheck="true"></textarea>
     <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap">
       <button class="btn" onclick="recBaixarCurriculos(recDescIds, this)"><i class="ti ti-download"></i> Baixar currículos</button>
@@ -3597,12 +3601,78 @@ async function recConfirmarEnt(semData) {
 // ---------- Descritivo para a gestão ----------
 const recLimpa = t => String(t || '').replace(/\s+/g, ' ').trim();
 const recPonto = t => { t = recLimpa(t); return t && !/[.!?…]$/.test(t) ? t + '.' : t; };
-function recDescritivoTxt(lista) {
+// ----- Resumo curto (um parágrafo por candidato) -----
+// As respostas do questionário são texto livre; aqui elas viram trechos curtos.
+const recCorta = (t, max) => { t = recLimpa(t); return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, '') + '…' : t; };
+const recPrimeira = t => recLimpa(t).split(/(?<=[.;!?])\s/)[0].replace(/[.;!?]+$/, '');
+const recMaiusc = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+function recEstadoCivilCurto(t) {
+  const s = recLimpa(t); if (!s) return '';
+  const m = s.match(/(casad[oa]|solteir[oa]|divorciad[oa]|separad[oa]|vi[uú]v[oa]|noiv[oa]|uni[aã]o est[aá]vel)/i);
+  if (m) return recMaiusc(m[1].toLowerCase());
+  return recCorta(recPrimeira(s).split(',')[0], 30);
+}
+const REC_NUM = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5 };
+function recFilhosCurto(t) {
+  const s = recLimpa(t).toLowerCase(); if (!s) return '';
+  if (/^(n[aã]o|nenhum|sem filho|0\b)/.test(s)) return 'sem filhos';
+  const partes = [];
+  for (const x of s.matchAll(/(\d+|um|uma|dois|duas|tr[eê]s|quatro|cinco)\s+(filh[oa]s?|menin[oa]s?|crian[cç]as?)/g)) {
+    const q = /\d/.test(x[1]) ? Number(x[1]) : REC_NUM[x[1]];
+    const palavra = x[2].replace(/s$/, '');
+    partes.push(q + ' ' + (q > 1 ? palavra + 's' : palavra));
+  }
+  if (partes.length) return partes.join(' e ');
+  const n = s.match(/^sim\W*(\d+)/);
+  if (n) return n[1] + (n[1] === '1' ? ' filho' : ' filhos');
+  return recCorta(recPrimeira(t), 30);
+}
+function recPessoalCurto(r) {
+  const ec = recEstadoCivilCurto(r.estado_civil), fi = recFilhosCurto(r.filhos);
+  if (ec && fi) return ec + (fi === 'sem filhos' ? ', ' : ' e ') + fi;
+  return recMaiusc(ec || fi);
+}
+function recTrabalhoCurto(t) {
+  let s = recLimpa(t); if (!s) return '';
+  if (/^n[aã]o\b/i.test(s) || /desempregad/i.test(s.slice(0, 40))) return 'Sem trabalho no momento';
+  s = s.replace(/^sim\b[\s,.:;!-]*/i, '');
+  const verbo = s.match(/^(?:atualmente,?\s*|hoje,?\s*)?(?:eu\s+)?(?:trabalho|estou trabalhando|atuo)\s+(?=(?:n[ao]s?|em|como|pela?|pelo)\s)/i);
+  if (verbo) return 'Trabalhando ' + recCorta(recPrimeira(s.slice(verbo[0].length)), 90);
+  return s ? 'Trabalhando: ' + recCorta(recPrimeira(s), 90) : '';
+}
+function recSalarioCurto(t) {
+  const s = recLimpa(t); if (!s) return '';
+  for (const m of s.matchAll(/(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(mil\b|k\b)?/gi)) {
+    let v = Number(m[1].replace(/\./g, '')) + (m[2] ? Number('0.' + m[2].padEnd(2, '0')) : 0);
+    if (m[3]) v *= 1000;
+    if (v >= 500) return 'Remuneração atual R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return 'Remuneração atual: ' + recCorta(recPrimeira(s), 50);
+}
+function recResumoCurto(r, extraHora) {
+  const idade = recIdade(r);
+  const curso = recLimpa(r.curso).replace(/^outro:\s*/i, '');
+  const form = [curso, r.universidade ? 'pela ' + recLimpa(r.universidade) : ''].filter(Boolean).join(' ') + (curso && r.graduacao === 'Em andamento' ? ' (em andamento)' : '');
+  const meio = [form, recPessoalCurto(r), recTrabalhoCurto(r.empresa_atual), recSalarioCurto(r.salario_atual)].filter(Boolean);
+  const topo = [idade != null ? idade + ' anos' : '', recLimpa(r.cidade) || recLocal(r)].filter(Boolean).join(', ');
+  return `*${recLimpa(r.nome)}*.` + (topo ? ' ' + topo + '.' : '')
+    + (meio.length ? ' ' + recMaiusc(meio.join(', ')) + '.' : '')
+    + (r.disc ? ` DISC: ${r.disc} (${DISC_NOME[r.disc] || r.disc}).` : '')
+    + (extraHora ? ' Entrevista: ' + extraHora + '.' : '');
+}
+
+let recDescModo = 'resumo';
+function recDescritivoTxt(lista, modo) {
   lista = lista.slice().sort((a, b) => String(a.entrevista_em || '9').localeCompare(String(b.entrevista_em || '9')) || a.nome.localeCompare(b.nome));
   const dias = [...new Set(lista.filter(r => r.entrevista_em).map(r => recDiaKey(r.entrevista_em)))];
   const titulo = dias.length === 1 && lista.every(r => r.entrevista_em)
     ? `*Candidatos para a entrevista de ${new Date(dias[0] + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })}*`
     : '*Candidatos para a entrevista*';
+  if ((modo || recDescModo) === 'resumo') {
+    const horasDif = new Set(lista.map(x => x.entrevista_em)).size > 1;
+    return titulo + '\n\n' + lista.map(r => recResumoCurto(r,
+      r.entrevista_em && dias.length > 1 ? recDiaHora(r.entrevista_em) : (r.entrevista_em && lista.length > 1 && horasDif ? recHora(r.entrevista_em) : ''))).join('\n\n');
+  }
   const blocos = lista.map((r, i) => {
     const idade = recIdade(r), linhas = [];
     linhas.push(`*${i + 1}. ${recLimpa(r.nome)}*` + [idade != null ? idade + ' anos' : '', recLocal(r)].filter(Boolean).map(x => ' · ' + x).join('')
@@ -3629,8 +3699,13 @@ function recAbrirDescritivo(ids) {
   if (!lista.length) { toast('Selecione pelo menos um candidato.', true); return; }
   recDescIds = lista.map(r => r.id);
   r$('recDescQtd').textContent = lista.length + ' candidato' + (lista.length === 1 ? '' : 's');
-  r$('recDescTxt').value = recDescritivoTxt(lista);
+  recDescMudarModo(recDescModo);
   r$('mRecDesc').classList.add('open');
+}
+function recDescMudarModo(modo) {
+  recDescModo = modo;
+  r$('recDescModo').querySelectorAll('.qf-btn').forEach(b => b.classList.toggle('active', b.dataset.m === modo));
+  r$('recDescTxt').value = recDescritivoTxt(recs.filter(r => recDescIds.includes(r.id)), modo);
 }
 function recDescCopiar(btn) {
   const t = r$('recDescTxt').value;
