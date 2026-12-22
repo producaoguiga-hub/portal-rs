@@ -30,6 +30,7 @@ falam direto com o Supabase pela API REST (PostgREST), usando a chave pública
 | `index.html` | O portal inteiro (telas, estilos e quase toda a lógica). É grande; procure pelos comentários de seção (`// ====`). |
 | `ead.js` | Cursos EAD: cadastro pelo RH, módulos (PDF/vídeo/texto), prova, certificado e ligação com a Trilha. |
 | `qse.js` | "Meu perfil" do gestor e "Quem é quem" do RH (formação, idiomas, geração, aniversariantes, criação de login). |
+| `perbras.js` | Treinamentos do perbras.info na Trilha: sincronização, ligação curso → etapa e marcação automática (seção 6b). |
 | `candidatura.html` | Questionário público de candidatura (sem login). Grava na tabela `recrutamento`. |
 | `pdi_self.html` | Formulário público de autoavaliação do PDI (Self). |
 | `monitoria_form.html` | Formulário da monitoria. |
@@ -82,7 +83,7 @@ nada (`if not exists`, `create or replace`).
 7. `trilha_separar_presencial_ead.sql`, `trilha_corrigir_duplicadas.sql`
 8. `recrutamento_schema.sql`, `monitoria_ano.sql`, `recrutamento_disc.sql`
 9. `ead_schema.sql`, `quem_sou_eu_schema.sql`, `trilha_reorganizar_externo_ead.sql`
-10. `recrutamento_historico.sql`
+10. `recrutamento_historico.sql`, `perbras_info_schema.sql`
 
 `pdi_notificacoes.sql` **não** faz parte da lista: depende da Edge Function de e-mail (seção 6).
 
@@ -150,6 +151,19 @@ painel (Settings > API > Roll), e a antiga para de funcionar.
   partir das planilhas, não por tela do portal. Pra repetir, gere um SQL novo no
   mesmo formato. Os arquivos antigos estão fora do git, mas servem de modelo
   pra quem tiver o computador original.
+
+---
+
+## 6b. Integração com o perbras.info (treinamentos)
+
+- **API:** o perbras.info tem uma API REST só de leitura, com funcionários e treinamentos. A chave (`pbi_…`) é emitida pelo responsável pelo perbras.info, foi pedida em dez/2026 e está **em nome de uma pessoa**: se essa pessoa sair, peça uma chave nova. O guia completo da API fica fora do git, em `docs-privados/perbras_info_api.md`.
+- **Limite:** a chave atual tem limite de **20 consultas por minuto**. Por isso a sincronização roda em lotes e espera entre eles.
+- **Onde a chave fica:** só no segredo `PERBRAS_API_KEY` da Edge Function `perbras-info` (Supabase > Edge Functions > Secrets). Nunca no portal nem no GitHub. Pra trocar a chave, atualize só esse segredo. Se ela vazar, avise o responsável e gere outra em perbras.info/config.
+- **Função `perbras-info`:** o código fica em `supabase/functions/perbras-info/index.ts`, fora do git; ele também é a versão publicada no painel. Ela recebe dois pedidos:
+  - `sincronizar` (só admin): busca os treinamentos de cada gestor pela matrícula de `pessoas_rh`, confere o nome e grava em `perbras_treinamentos`;
+  - `certificado` (admin ou o próprio gestor): abre o certificado do curso.
+- **Tela:** Trilha & Auxílios > aba **perbras.info**. O RH clica em "Sincronizar agora" e liga cada curso do perbras.info a uma etapa da Trilha (com sugestões automáticas). Depois disso, as etapas são marcadas sozinhas, com a data e a validade vindas do perbras.info. Uma conclusão manual só é trocada se o perbras.info tiver uma mais recente.
+- **Banco:** `perbras_info_schema.sql`.
 
 ---
 

@@ -7394,8 +7394,10 @@ async function carregarTrilhaAuxilios() {
   try { trilhaProg = await get(`${SUPA_URL}/trilha_progresso?select=*`); } catch(e) { trilhaProg = []; }
   try { auxilios = await get(`${SUPA_URL}/auxilios?select=*&order=inicio.desc`); } catch(e) { auxilios = []; }
   if (profile && profile.role === 'admin') {
-    try { rhPorPessoa = Object.fromEntries((await get(`${SUPA_URL}/pessoas_rh?select=pessoa_id,cargo,admissao`)).map(x => [x.pessoa_id, x])); } catch(e) { rhPorPessoa = {}; }
+    try { rhPorPessoa = Object.fromEntries((await get(`${SUPA_URL}/pessoas_rh?select=pessoa_id,cargo,admissao,matricula`)).map(x => [x.pessoa_id, x])); }
+    catch(e) { try { rhPorPessoa = Object.fromEntries((await get(`${SUPA_URL}/pessoas_rh?select=pessoa_id,cargo,admissao`)).map(x => [x.pessoa_id, x])); } catch(e2) { rhPorPessoa = {}; } }
   }
+  if (typeof pbCarregar === 'function') await pbCarregar();   // treinamentos do perbras.info (perbras.js)
 }
 
 // Resumo da trilha de uma pessoa: pontos, nível, próximo nível, etapas vencidas.
@@ -7415,8 +7417,11 @@ function trilhaResumo(pessoaId) {
 // Validade do curso a partir da data de conclusão (reciclagem).
 function trilhaValidade(prog) {
   const et = trilhaEtapas.find(e => e.id === prog.etapa_id);
-  if (!et || !et.validade_anos || !prog.concluido_em) return { cls: '', txt: '' };
-  const venc = new Date(prog.concluido_em + 'T00:00'); venc.setFullYear(venc.getFullYear() + et.validade_anos);
+  // Vencimento informado pelo perbras.info vale mais que a regra da matriz.
+  if (!prog.data_validade && (!et || !et.validade_anos || !prog.concluido_em)) return { cls: '', txt: '' };
+  let venc;
+  if (prog.data_validade) venc = new Date(prog.data_validade + 'T00:00');
+  else { venc = new Date(prog.concluido_em + 'T00:00'); venc.setFullYear(venc.getFullYear() + et.validade_anos); }
   const dias = Math.round((venc - new Date()) / 864e5);
   if (dias < 0) return { cls: 'vencido', txt: `Vencido em ${venc.toLocaleDateString('pt-BR')} — refazer` };
   if (dias <= 60) return { cls: 'vence', txt: `Vence em ${dias}d — programe a reciclagem` };
@@ -7439,7 +7444,7 @@ function trilhaEtapaHtml(e, pessoaId, editavel) {
   const v = p ? trilhaValidade(p) : null;
   const vencida = v && v.cls === 'vencido';
   const meta = p
-    ? `<span class="ok">Concluída em ${fmt(p.concluido_em)}</span>${v && v.txt ? ` · <span class="tr-val ${v.cls}">${v.txt}</span>` : ''}`
+    ? `<span class="ok">Concluída em ${fmt(p.concluido_em)}</span>${v && v.txt ? ` · <span class="tr-val ${v.cls}">${v.txt}</span>` : ''}${typeof pbSelo === 'function' ? pbSelo(p) : ''}`
     : [e.carga_horaria ? e.carga_horaria + 'h' : null, e.modalidade, e.instrutor].filter(Boolean).map(escHtml).join(' · ');
   return `<div class="trr${p ? ' feita' : ''}${vencida ? ' vencida' : ''}" ${editavel ? `onclick="abrirConcluirEtapa('${e.id}')" title="${p ? 'Editar conclusão' : 'Marcar como concluída'}"` : ''}>
     <span class="tr-check">${vencida ? '<i class="ti ti-refresh"></i>' : p ? '<i class="ti ti-check"></i>' : ''}</span>
@@ -7447,6 +7452,7 @@ function trilhaEtapaHtml(e, pessoaId, editavel) {
     ${p && p.foto_url ? (trAnexoEhImagem(p.foto_url)
       ? `<img class="tr-foto" src="${p.foto_url}" loading="lazy" onclick="event.stopPropagation();window.open('${p.foto_url}','_blank')">`
       : `<a class="tr-foto tr-foto-arq" href="${escHtml(p.foto_url)}" target="_blank" rel="noopener" title="Abrir o anexo" onclick="event.stopPropagation()"><i class="ti ${/\.pdf(\?|$)/i.test(p.foto_url) ? 'ti-file-type-pdf' : 'ti-file'}"></i></a>`) : ''}
+    ${typeof pbExtraEtapa === 'function' ? pbExtraEtapa(p) : ''}
     <span class="tr-pts">+${e.pontos}</span>
   </div>`;
 }
@@ -7556,7 +7562,8 @@ function abrirConcluirEtapa(etapaId) {
   const p = trilhaProg.find(x => x.pessoa_id === profile.pessoa_id && x.etapa_id === etapaId);
   ecEtapaId = etapaId; ecProgId = p ? p.id : null;
   r$('ecTitulo').textContent = e.nome;
-  r$('ecInfo').innerHTML = [e.categoria, e.carga_horaria?e.carga_horaria+'h':null, e.modalidade, e.instrutor, `vale <b>${e.pontos} pontos</b>`].filter(Boolean).join(' · ');
+  r$('ecInfo').innerHTML = [e.categoria, e.carga_horaria?e.carga_horaria+'h':null, e.modalidade, e.instrutor, `vale <b>${e.pontos} pontos</b>`].filter(Boolean).join(' · ')
+    + (p && p.perbras_id ? '<div style="margin-top:6px"><i class="ti ti-refresh"></i> Essa conclusão veio do <b>perbras.info</b> e é atualizada sozinha.</div>' : '');
   r$('ecData').value = p ? p.concluido_em : hojeISO();
   r$('ecComent').value = p ? (p.comentario||'') : '';
   r$('ecFoto').value = '';
@@ -8135,5 +8142,6 @@ tratarLinkDeEmail().then(pedeSenha => { if (!pedeSenha) bootstrap(); });
 </script>
 <script src="ead.js"></script>
 <script src="qse.js"></script>
+<script src="perbras.js"></script>
 </body>
 </html>
