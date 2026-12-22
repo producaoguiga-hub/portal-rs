@@ -30,3 +30,6 @@ pessoas_rh_import*.sql
 importar/
 candidatos*.csv
 recrutamento_import*.sql
+
+# Documentação interna de sistemas da Perbras (ex.: API do perbras.info). Fica só local.
+docs-privados/
