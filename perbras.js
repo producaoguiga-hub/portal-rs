@@ -47,7 +47,11 @@ async function pbCarregar() {
 }
 
 async function pbChamar(corpo) {
-  const r = await authFetch(PB_FN, { method: 'POST', body: JSON.stringify(corpo) });
+  // Só os cabeçalhos que a função aceita (o "Prefer" do banco é barrado pelo CORS dela).
+  const envia = () => fetch(PB_FN, { method: 'POST', body: JSON.stringify(corpo), headers: {
+    apikey: SUPA_KEY, Authorization: 'Bearer ' + (session ? session.access_token : SUPA_KEY), 'Content-Type': 'application/json' } });
+  let r = await envia();
+  if (r.status === 401 && session && await authRefresh()) r = await envia();
   if (r.status === 404 && !(r.headers.get('Content-Type') || '').includes('json')) throw new Error('A função "perbras-info" ainda não foi publicada no Supabase.');
   return r;
 }
